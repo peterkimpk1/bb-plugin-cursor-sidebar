@@ -1,4 +1,4 @@
-import { waitFor } from "@testing-library/react";
+import { act, waitFor } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp, renderSlot, type PluginRpcTestHandlers } from "@get-bb/plugin-sdk/testing/app";
@@ -101,4 +101,65 @@ test("the server passes on only channel ids for the threads asked about, and mar
   // Nothing to ask about makes no call.
   expect(await host.harness.callRpc("discordChannels", { threadIds: [] })).toEqual({ channels: {} });
   expect(asked).toHaveLength(2);
+});
+
+function deferred<T>() {
+  let resolve!: (value: T) => void;
+  const promise = new Promise<T>((yes) => { resolve = yes; });
+  return { promise, resolve };
+}
+
+type ProbeProps = { threads: PluginSidebarThread[] };
+
+/** Mounts the hook alone, after the plugin runtime is installed, so a test can change its threads. */
+async function probe(handler: (input: { threadIds: string[] }) => Promise<{ channels: Record<string, string> }>, threads: PluginSidebarThread[]) {
+  await loadPluginApp(() => import("../app"));
+  const { useDiscordChannels } = await import("../src/useDiscordChannels");
+  function Probe({ threads: current }: ProbeProps) {
+    const channels = useDiscordChannels(current);
+    return <output data-probe>{[...channels].map(([id, channel]) => `${id}=${channel}`).join(",")}</output>;
+  }
+  const slot = renderSlot<ProbeProps, typeof cursorSidebarRpcContract>({ component: Probe }, { threads }, {
+    rpc: { discordChannels: handler } as Partial<PluginRpcTestHandlers<typeof cursorSidebarRpcContract>> as PluginRpcTestHandlers<typeof cursorSidebarRpcContract>,
+  });
+  return { slot, rerender: (next: PluginSidebarThread[]) => slot.lifecycle.rerender(<Probe threads={next} />) };
+}
+
+const run = (updatedAt: number) => thread("thr_run1", { originPluginId: "discord-notifications", updatedAt });
+const asked = (slot: Awaited<ReturnType<typeof probe>>["slot"]) => slot.inspection.rpcCalls.filter(({ method }) => method === "discordChannels").map(({ input }) => input);
+
+test("a run that changes while it is being asked about is not asked again until the answer comes back, then once at its new version", async () => {
+  const answers = [deferred<{ channels: Record<string, string> }>(), deferred<{ channels: Record<string, string> }>()];
+  let call = 0;
+  const { slot, rerender } = await probe(() => answers[call++]!.promise, [run(1)]);
+  await waitFor(() => expect(asked(slot)).toHaveLength(1));
+  for (const updatedAt of [2, 3, 4]) rerender([run(updatedAt)]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(asked(slot)).toHaveLength(1);
+  await act(async () => { answers[0]!.resolve({ channels: {} }); });
+  await waitFor(() => expect(asked(slot)).toEqual([{ threadIds: ["thr_run1"] }, { threadIds: ["thr_run1"] }]));
+  await act(async () => { answers[1]!.resolve({ channels: { thr_run1: "factory-test" } }); });
+  await waitFor(() => expect(document.querySelector("[data-probe]")?.textContent).toBe("thr_run1=factory-test"));
+  rerender([run(5)]);
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(asked(slot)).toHaveLength(2);
+  slot.lifecycle.unmount();
+});
+
+test("a run with no answer is asked again when the window comes back into view, though nothing about it changed", async () => {
+  let channels: Record<string, string> = {};
+  const { slot } = await probe(async () => ({ channels }), [run(1)]);
+  await waitFor(() => expect(asked(slot)).toHaveLength(1));
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  // The Discord plugin is updated, or records the start, after the sidebar asked.
+  channels = { thr_run1: "factory-test" };
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+  try {
+    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
+  } finally {
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  }
+  await waitFor(() => expect(document.querySelector("[data-probe]")?.textContent).toBe("thr_run1=factory-test"));
+  expect(asked(slot)).toHaveLength(2);
+  slot.lifecycle.unmount();
 });

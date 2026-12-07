@@ -53,11 +53,12 @@ one batched call, and ask again only when their thread starts or ends a turn.
 
 A run the Discord Notifications plugin started leads its second line with the
 Discord mark and the channel it came from: `#factory-test`. The channel is the
-plugin's own channel record id, read from its start records through its
+plugin's own channel record id, read from its records through its
 `threads.channels` RPC; this sidebar never talks to Discord, and no message
 text, author or title reaches a row. Only threads that plugin spawned are asked
-about, so every other row shows nothing. **Show → Discord channel** turns the
-mark off.
+about, so every other row shows nothing. A run with no answer yet is asked
+again when it changes, every five minutes, and when the window comes back into
+view. **Show → Discord channel** turns the mark off.
 
 ## Decisions
 

@@ -122,7 +122,7 @@ export const BOTS_PLUGIN_ID = "bots-sidebar";
 
 /**
  * A run the Discord plugin started carries a Discord mark and its channel
- * (NM-3625). The channel comes from that plugin's own start records through
+ * (NM-3625). The channel comes from that plugin's own records through
  * its `threads.channels` read; this sidebar never talks to Discord. Only a
  * channel record's id leaves that plugin, and only one shaped like one is
  * shown here, so no Discord text reaches a row.
