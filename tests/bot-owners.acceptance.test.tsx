@@ -43,8 +43,18 @@ const upstream = {
   projectOwners: [{ projectId: "npi", botId: "merge" }],
 };
 
-/** A fake bb.sdk.plugins.callRpc that parses its answer with the caller's schema, as the SDK does. */
-const bridge = async ({ outputSchema }: { outputSchema: { parse(value: unknown): unknown } }) => outputSchema.parse(structuredClone(upstream));
+/**
+ * A fake bb.sdk.plugins.callRpc. Only Bots Sidebar's `bots_list` answers, parsed with the caller's
+ * schema as the SDK does; any other plugin or method fails, as it would in BB.
+ */
+const bridge = async ({ pluginId, method, input, outputSchema }: {
+  pluginId: string; method: string; input: unknown; outputSchema: { parse(value: unknown): unknown };
+}) => {
+  if (pluginId !== "bots-sidebar" || method !== "bots_list" || input !== null) {
+    throw new Error(`No RPC ${pluginId}.${method} for ${JSON.stringify(input)}`);
+  }
+  return outputSchema.parse(structuredClone(upstream));
+};
 
 test("Active and Find name each thread's nearest bound bot, read through the server from Bots Sidebar's whole bots_list answer", async () => {
   const host = createFakePluginHost({ pluginId: "cursor-sidebar", sdk: { plugins: { callRpc: bridge } } as never });
