@@ -102,6 +102,12 @@ test("a retired bot has no row in the Bots tab, its work stays its own in Active
   const slot = await mountList(() => RETIRED_AT);
   fireEvent.click(await screen.findByRole("tab", { name: "Bots" }));
   await waitFor(() => expect(botRows()).toEqual(["merge", "older"]));
+  // Merge's conversations are its own desk only: Chief's desk and work stay Chief's, though Chief has no row.
+  const bots = screen.getByRole("tabpanel", { name: "Bots" });
+  fireEvent.click(within(bots).getByRole("button", { name: "Expand Merge" }));
+  await waitFor(() => expect(bots.querySelector('[data-thread-row-id="Merge desk"]')).not.toBeNull());
+  expect(Array.from(bots.querySelectorAll("[data-thread-row-id]"), (row) => row.getAttribute("data-thread-row-id"))).toEqual(["Merge desk"]);
+  expect(within(bots).queryAllByRole("button", { name: /child thread/ })).toHaveLength(0);
 
   // Active still names Chief for Chief's running work, never Merge, whose desk is further up.
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
@@ -139,4 +145,38 @@ test("a selected bot that retires drops out of the selection and the desk action
   expect(within(toolbar()).getByRole("button", { name: "Replace desks" }).hasAttribute("disabled")).toBe(true);
   expect(within(toolbar()).getByRole("button", { name: /^Switch model/ }).hasAttribute("disabled")).toBe(true);
   slot.lifecycle.unmount();
+});
+
+test("a desk dialog or a new conversation opened for a bot that then retires closes, and the bots still listed stay selected", async () => {
+  let retiredAt: string | null = null;
+  const slot = await mountList(() => retiredAt);
+  fireEvent.click(await screen.findByRole("tab", { name: "Bots" }));
+  await waitFor(() => expect(botRows()).toEqual(["chief", "merge", "older"]));
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Chief" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Merge" }));
+  fireEvent.click(within(screen.getByRole("toolbar", { name: "Desk actions for selected bots" })).getByRole("button", { name: /^Switch model/ }));
+  expect(await screen.findByRole("dialog", { name: "Switch desk model for 2 bots" })).toBeTruthy();
+
+  // Its model and expiry were set for Chief and Merge; it must not go on to act for Merge alone.
+  retiredAt = RETIRED_AT;
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  await waitFor(() => expect(botRows()).toEqual(["merge", "older"]));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  expect(screen.getByText("1 selected")).toBeTruthy();
+  expect((screen.getByRole("checkbox", { name: "Select Merge" }) as HTMLInputElement).checked).toBe(true);
+  expect(within(screen.getByRole("toolbar", { name: "Desk actions for selected bots" })).getByRole("button", { name: /^Switch model/ }).hasAttribute("disabled")).toBe(false);
+  slot.lifecycle.unmount();
+
+  retiredAt = null;
+  const second = await mountList(() => retiredAt);
+  fireEvent.click(await screen.findByRole("tab", { name: "Bots" }));
+  await waitFor(() => expect(botRows()).toEqual(["chief", "merge", "older"]));
+  fireEvent.click(screen.getByRole("button", { name: "New conversation with Chief" }));
+  expect(await screen.findByRole("dialog", { name: "New conversation with Chief" })).toBeTruthy();
+  retiredAt = RETIRED_AT;
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  await waitFor(() => expect(botRows()).toEqual(["merge", "older"]));
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  second.lifecycle.unmount();
 });

@@ -86,6 +86,19 @@ export function BotsView({
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [deskDialog, setDeskDialog] = useState<{ botIds: readonly string[]; switchModel: boolean } | null>(null);
+  // A dialog opened for a bot that has since left the list, a retired bot for
+  // one, closes: its defaults were set for bots it no longer acts on. The
+  // selection keeps the bots still listed, so it can be opened again.
+  const listed = useMemo(() => new Set(models.map((model) => model.bot.id)), [models]);
+  const ready = bots.status === "ready";
+  const deskDialogStale = ready && deskDialog !== null && deskDialog.botIds.some((botId) => !listed.has(botId));
+  const composingStale = ready && composing !== null && !listed.has(composing.id);
+  useEffect(() => {
+    if (deskDialogStale) setDeskDialog(null);
+  }, [deskDialogStale]);
+  useEffect(() => {
+    if (composingStale) setComposing(null);
+  }, [composingStale]);
 
   if (bots.status === "loading") {
     return (
@@ -196,7 +209,7 @@ export function BotsView({
           </button>
         </div>
       ) : null}
-      {deskDialog !== null && dialogBots.length > 0 ? (
+      {deskDialog !== null && !deskDialogStale && dialogBots.length > 0 ? (
         <DeskDialog
           bots={dialogBots}
           statuses={desks.statuses}
@@ -211,7 +224,7 @@ export function BotsView({
           }}
         />
       ) : null}
-      {composing !== null ? (
+      {composing !== null && !composingStale ? (
         <BotConversationDialog
           bot={composing}
           bots={bots}
