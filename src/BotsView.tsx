@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   experimental_NewThreadComposer as NewThreadComposer,
   experimental_useSidebarThreadActions as useSidebarThreadActions,
@@ -79,7 +79,8 @@ export function BotsView({
   onRefresh: () => void;
 }) {
   const actions = useSidebarThreadActions();
-  const [composing, setComposing] = useState<BotSummary | null>(null);
+  // Each opening is a new object, so a request can tell its own dialog from a later one.
+  const [composing, setComposing] = useState<{ bot: BotSummary } | null>(null);
   const appearanceKey = bots.status === "ready" ? JSON.stringify(bots.bots.map((bot) => [bot.id, bot.avatar])) : "";
   const avatars = useBotAvatars(appearanceKey, AVATAR_SIZE);
   const desks = useDeskStatus(bots.status === "ready");
@@ -92,13 +93,29 @@ export function BotsView({
   const listed = useMemo(() => new Set(models.map((model) => model.bot.id)), [models]);
   const ready = bots.status === "ready";
   const deskDialogStale = ready && deskDialog !== null && deskDialog.botIds.some((botId) => !listed.has(botId));
-  const composingStale = ready && composing !== null && !listed.has(composing.id);
+  const composingStale = ready && composing !== null && !listed.has(composing.bot.id);
   useEffect(() => {
     if (deskDialogStale) setDeskDialog(null);
   }, [deskDialogStale]);
   useEffect(() => {
     if (composingStale) setComposing(null);
   }, [composingStale]);
+  // A bot a successful list leaves out leaves the selection too, so one that
+  // comes back, an unretired bot for one, starts unselected.
+  useEffect(() => {
+    if (!ready) return;
+    setSelected((current) => {
+      const kept = [...current].filter((botId) => listed.has(botId));
+      return kept.length === current.size ? current : new Set(kept);
+    });
+  }, [ready, listed]);
+  // A request finishes on its own time. It closes, clears or navigates only for
+  // the dialog that sent it; one closed meanwhile, as when its bot retired,
+  // leaves a newer dialog and its selection alone.
+  const openDialogs = useRef<{ desk: object | null; composing: object | null }>({ desk: null, composing: null });
+  useLayoutEffect(() => {
+    openDialogs.current = { desk: deskDialog, composing };
+  }, [deskDialog, composing]);
 
   if (bots.status === "loading") {
     return (
@@ -134,8 +151,8 @@ export function BotsView({
       if (!next.delete(botId)) next.add(botId);
       return next;
     });
-  // Only bots with a row count as selected: one that left the list, a retired
-  // bot for one, drops out of the count and the desk actions.
+  // Only bots with a row count as selected, also in the render before the
+  // selection drops a bot that left the list.
   const chosen = models.map((model) => model.bot.id).filter((botId) => selected.has(botId));
   const allSelected = chosen.length === models.length;
   const finishSelecting = () => {
@@ -147,7 +164,7 @@ export function BotsView({
   const startConversation = (bot: BotSummary) => {
     // bots-sidebar answered this list, so its conversation_create is reachable;
     // the dialog falls back to the native composer if the call itself fails.
-    setComposing(bot);
+    setComposing({ bot });
   };
 
   const toolButton =
@@ -217,21 +234,25 @@ export function BotsView({
           switchModel={deskDialog.switchModel}
           onClose={() => setDeskDialog(null)}
           onDone={() => {
-            setDeskDialog(null);
-            finishSelecting();
             onRefresh();
             void desks.refresh();
+            // deskDialog is the dialog this render drew, the one that sent the request.
+            if (openDialogs.current.desk !== deskDialog) return;
+            setDeskDialog(null);
+            finishSelecting();
           }}
         />
       ) : null}
       {composing !== null && !composingStale ? (
         <BotConversationDialog
-          bot={composing}
+          bot={composing.bot}
           bots={bots}
           onClose={() => setComposing(null)}
           onCreated={(threadId) => {
-            setComposing(null);
             onRefresh();
+            // composing is the dialog this render drew, the one that sent the request.
+            if (openDialogs.current.composing !== composing) return;
+            setComposing(null);
             actions.open(threadId);
             ctx.onNavigate();
           }}

@@ -66,7 +66,9 @@ test("the server passes retiredAt through from Bots Sidebar's bots_list, and an 
   expect(result.threadBindings).toEqual(upstream(RETIRED_AT).threadBindings);
 });
 
-async function mountList(chiefRetiredAt: () => string | null) {
+type Handlers = PluginRpcTestHandlers<typeof cursorSidebarRpcContract>;
+
+async function mountList(chiefRetiredAt: () => string | null, extra: Partial<Handlers> = {}, onNavigate: () => void = () => {}) {
   const app = await loadPluginApp(() => import("../app"));
   // The real server adapter answers botsList, over Bots Sidebar's upstream answer.
   const host = createFakePluginHost({
@@ -86,9 +88,10 @@ async function mountList(chiefRetiredAt: () => string | null) {
     listThreadSections: () => ({ sections: [] }),
     listThreadOrders: () => ({ orders: [] }),
     threadRuns: ({ threads: asked }) => ({ runs: asked.map(({ threadId }) => ({ threadId, model: null, modelLabel: null, reasoningLevel: null, turnStartedAt: null })) }),
-  } as Partial<PluginRpcTestHandlers<typeof cursorSidebarRpcContract>> as PluginRpcTestHandlers<typeof cursorSidebarRpcContract>;
+    ...extra,
+  } as Partial<Handlers> as Handlers;
   return renderSlot<PluginThreadListProps, typeof cursorSidebarRpcContract>(app.threadLists[0]!, {
-    activeThreadId: null, activeProjectId: "npi", isCompactViewport: false, searchQuery: "", onNavigate: () => {},
+    activeThreadId: null, activeProjectId: "npi", isCompactViewport: false, searchQuery: "", onNavigate,
     Original: () => null,
   }, {
     rpc,
@@ -179,4 +182,99 @@ test("a desk dialog or a new conversation opened for a bot that then retires clo
   await waitFor(() => expect(botRows()).toEqual(["merge", "older"]));
   await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
   second.lifecycle.unmount();
+});
+
+/** Lets a test hold a request open and finish it later, as a slow server does. */
+function held<T>() {
+  let finish: (value: T) => void = () => {};
+  const promise = new Promise<T>((resolve) => { finish = resolve; });
+  return { promise, finish: (value: T) => finish(value) };
+}
+
+const settle = () => act(async () => { await new Promise((resolve) => setTimeout(resolve, 50)); });
+const retire = async (set: () => void) => {
+  set();
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+};
+
+test("a desk replacement that finishes after its bot retired leaves a newer dialog and its selection alone, and still refreshes desk status", async () => {
+  let retiredAt: string | null = null;
+  let statusReads = 0;
+  const replace = held<{ results: { botId: string; oldDeskId: string; newDeskId: string; moved: string[]; automationsRetargeted: string[] }[] }>();
+  const slot = await mountList(() => retiredAt, {
+    botsDeskStatus: () => { statusReads += 1; return { available: false, bots: [] }; },
+    botsDeskReplace: () => replace.promise,
+  });
+  fireEvent.click(await screen.findByRole("tab", { name: "Bots" }));
+  await waitFor(() => expect(botRows()).toEqual(["chief", "merge", "older"]));
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Chief" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Merge" }));
+  const toolbar = () => screen.getByRole("toolbar", { name: "Desk actions for selected bots" });
+  fireEvent.click(within(toolbar()).getByRole("button", { name: "Replace desks" }));
+  fireEvent.click(within(await screen.findByRole("dialog", { name: "Replace 2 desks" })).getByRole("button", { name: "Replace 2 desks" }));
+  await screen.findByRole("button", { name: "Replacing 2 desks…" });
+
+  // Chief retires while the replacement runs: that dialog closes. A new one opens for Merge and Older.
+  await retire(() => { retiredAt = RETIRED_AT; });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Older" }));
+  fireEvent.click(within(toolbar()).getByRole("button", { name: /^Switch model/ }));
+  expect(await screen.findByRole("dialog", { name: "Switch desk model for 2 bots" })).toBeTruthy();
+  await settle();
+  const readsBefore = statusReads;
+
+  await act(async () => {
+    replace.finish({ results: ["chief", "merge"].map((botId) => ({ botId, oldDeskId: `${botId}-desk`, newDeskId: `${botId}-new`, moved: [], automationsRetargeted: [] })) });
+  });
+  await settle();
+  expect(statusReads).toBeGreaterThan(readsBefore);
+  expect(screen.getByRole("dialog", { name: "Switch desk model for 2 bots" })).toBeTruthy();
+  expect(screen.getByText("2 selected")).toBeTruthy();
+  slot.lifecycle.unmount();
+});
+
+test("a conversation that is created after its bot retired neither closes a newer composer nor navigates away", async () => {
+  let retiredAt: string | null = null;
+  let navigations = 0;
+  const create = held<{ threadId: string }>();
+  const slot = await mountList(() => retiredAt, { botsConversationCreate: () => create.promise }, () => { navigations += 1; });
+  fireEvent.click(await screen.findByRole("tab", { name: "Bots" }));
+  await waitFor(() => expect(botRows()).toEqual(["chief", "merge", "older"]));
+  fireEvent.click(screen.getByRole("button", { name: "New conversation with Chief" }));
+  const chief = await screen.findByRole("dialog", { name: "New conversation with Chief" });
+  fireEvent.click(within(chief).getByTestId("bb-new-thread-composer-submit"));
+  await screen.findByText("Creating conversation…");
+
+  await retire(() => { retiredAt = RETIRED_AT; });
+  await waitFor(() => expect(screen.queryByRole("dialog")).toBeNull());
+  fireEvent.click(screen.getByRole("button", { name: "New conversation with Merge" }));
+  expect(await screen.findByRole("dialog", { name: "New conversation with Merge" })).toBeTruthy();
+
+  await act(async () => { create.finish({ threadId: "Chief late" }); });
+  await settle();
+  expect(screen.getByRole("dialog", { name: "New conversation with Merge" })).toBeTruthy();
+  expect(navigations).toBe(0);
+  slot.lifecycle.unmount();
+});
+
+test("a bot that retires and comes back starts unselected", async () => {
+  let retiredAt: string | null = null;
+  const slot = await mountList(() => retiredAt);
+  fireEvent.click(await screen.findByRole("tab", { name: "Bots" }));
+  await waitFor(() => expect(botRows()).toEqual(["chief", "merge", "older"]));
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Chief" }));
+
+  await retire(() => { retiredAt = RETIRED_AT; });
+  await waitFor(() => expect(botRows()).toEqual(["merge", "older"]));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Merge" }));
+  await retire(() => { retiredAt = null; });
+  await waitFor(() => expect(botRows()).toEqual(["chief", "merge", "older"]));
+
+  expect((screen.getByRole("checkbox", { name: "Select Chief" }) as HTMLInputElement).checked).toBe(false);
+  expect(screen.getByText("1 selected")).toBeTruthy();
+  fireEvent.click(within(screen.getByRole("toolbar", { name: "Desk actions for selected bots" })).getByRole("button", { name: "Replace desks" }));
+  expect(await screen.findByRole("dialog", { name: "Replace Merge’s desk" })).toBeTruthy();
+  slot.lifecycle.unmount();
 });
