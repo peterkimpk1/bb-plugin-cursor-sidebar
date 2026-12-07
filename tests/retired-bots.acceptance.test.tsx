@@ -44,6 +44,11 @@ function upstream(chiefRetiredAt: string | null) {
   };
 }
 
+/** A fake bb.sdk.plugins.callRpc that parses its answer with the caller's schema, as the SDK does. */
+function bridge(answer: () => unknown) {
+  return async ({ outputSchema }: { outputSchema: { parse(value: unknown): unknown } }) => outputSchema.parse(answer());
+}
+
 const threads = [
   thread("Merge desk"),
   thread("Chief desk", { parentThreadId: "Merge desk" }),
@@ -53,7 +58,7 @@ const threads = [
 test("the server passes retiredAt through from Bots Sidebar's bots_list, and an older Bots Sidebar reads as not retired", async () => {
   const host = createFakePluginHost({
     pluginId: "cursor-sidebar",
-    sdk: { plugins: { callRpc: async () => upstream(RETIRED_AT) } } as never,
+    sdk: { plugins: { callRpc: bridge(() => upstream(RETIRED_AT)) } } as never,
   });
   plugin(host.bb);
   const result = (await host.harness.callRpc("botsList", {})) as BotsListResult;
@@ -66,7 +71,7 @@ async function mountList(chiefRetiredAt: () => string | null) {
   // The real server adapter answers botsList, over Bots Sidebar's upstream answer.
   const host = createFakePluginHost({
     pluginId: "cursor-sidebar",
-    sdk: { plugins: { callRpc: async () => upstream(chiefRetiredAt()) } } as never,
+    sdk: { plugins: { callRpc: bridge(() => upstream(chiefRetiredAt())) } } as never,
   });
   plugin(host.bb);
   const rpc = {
@@ -105,8 +110,15 @@ test("a retired bot has no row in the Bots tab, its work stays its own in Active
   await waitFor(() => expect(info()).toMatch(/^Chief · /));
 
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
+  // Chief's desk and its work stay reachable in Threads, under Merge's desk.
   fireEvent.click(screen.getByRole("tab", { name: "Threads" }));
-  await waitFor(() => expect(screen.getByRole("link", { name: "Merge desk" })).toBeTruthy());
+  const desk = (id: string) => screen.getByRole("tabpanel").querySelector<HTMLElement>(`[data-thread-row-id="${id}"]`)!;
+  await waitFor(() => expect(desk("Merge desk")).not.toBeNull());
+  fireEvent.click(within(desk("Merge desk")).getByRole("button", { name: "Show 1 child thread" }));
+  await waitFor(() => expect(desk("Chief desk")).not.toBeNull());
+  fireEvent.click(within(desk("Chief desk")).getByRole("button", { name: "Show 1 child thread" }));
+  await waitFor(() => expect(screen.getByRole("link", { name: "Chief work" })).toBeTruthy());
+  expect(screen.getByRole("link", { name: "Chief desk" })).toBeTruthy();
   slot.lifecycle.unmount();
 });
 
