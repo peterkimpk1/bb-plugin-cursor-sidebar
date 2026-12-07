@@ -165,6 +165,9 @@ const botSchema = z.object({
   threadOrder: z.array(z.string()).optional().catch(undefined),
   linkedProjectIds: z.array(z.string()).optional().catch(undefined),
   legacyHomeProjectId: z.string().nullable().optional().catch(null),
+  // When bots-sidebar retired the bot. A retired bot stays in bots_list, so
+  // its conversations keep their owner, but the Bots tab leaves it out.
+  retiredAt: z.string().nullable().optional().catch(null),
   launchPreset: botLaunchPresetSchema,
   // Only the desk keys of the bot's private settings reach this plugin.
   settings: z

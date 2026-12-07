@@ -126,7 +126,8 @@ Each window remembers which tab it shows.
 | **+** | Starts a conversation through Bots Sidebar, so the new thread belongs to the bot |
 
 A conversation belongs to a bot when Bots Sidebar bound it to that bot, or when
-its nearest bound parent was. Bots Sidebar must be installed and running. This
+its nearest bound parent was. A bot Bots Sidebar marks retired has no row; its
+conversations stay in Threads, and Active still names it as their owner. Bots Sidebar must be installed and running. This
 plugin reads it through its own server, because a plugin's frontend can only
 call its own RPC. Without Bots Sidebar, the tab says so and the Threads tab is
 unchanged.

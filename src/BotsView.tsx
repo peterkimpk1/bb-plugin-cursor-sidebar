@@ -42,14 +42,17 @@ export interface BotModel {
   section: ProjectSectionData;
 }
 
-/** Per-bot facts and sections, in bots_list order. */
+/**
+ * Per-bot facts and sections, in bots_list order. A retired bot has no row:
+ * its conversations stay in Threads, and Active still names it as their owner.
+ */
 export function useBotModels(
   bots: BotsState,
   membersByBotId: ReadonlyMap<string, readonly PluginSidebarThread[]>,
 ): BotModel[] {
   return useMemo(() => {
     if (bots.status !== "ready") return [];
-    return bots.bots.map((bot) => {
+    return bots.bots.filter((bot) => !bot.retiredAt).map((bot) => {
       const members = membersByBotId.get(bot.id) ?? [];
       return { bot, facts: botFacts(members), section: buildBotSection(bot, members) };
     });
