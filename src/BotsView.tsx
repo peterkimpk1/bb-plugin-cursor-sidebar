@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   experimental_NewThreadComposer as NewThreadComposer,
   experimental_useSidebarThreadActions as useSidebarThreadActions,
@@ -42,14 +42,17 @@ export interface BotModel {
   section: ProjectSectionData;
 }
 
-/** Per-bot facts and sections, in bots_list order. */
+/**
+ * Per-bot facts and sections, in bots_list order. A retired bot has no row:
+ * its conversations stay in Threads, and Active still names it as their owner.
+ */
 export function useBotModels(
   bots: BotsState,
   membersByBotId: ReadonlyMap<string, readonly PluginSidebarThread[]>,
 ): BotModel[] {
   return useMemo(() => {
     if (bots.status !== "ready") return [];
-    return bots.bots.map((bot) => {
+    return bots.bots.filter((bot) => !bot.retiredAt).map((bot) => {
       const members = membersByBotId.get(bot.id) ?? [];
       return { bot, facts: botFacts(members), section: buildBotSection(bot, members) };
     });
@@ -76,13 +79,43 @@ export function BotsView({
   onRefresh: () => void;
 }) {
   const actions = useSidebarThreadActions();
-  const [composing, setComposing] = useState<BotSummary | null>(null);
+  // Each opening is a new object, so a request can tell its own dialog from a later one.
+  const [composing, setComposing] = useState<{ bot: BotSummary } | null>(null);
   const appearanceKey = bots.status === "ready" ? JSON.stringify(bots.bots.map((bot) => [bot.id, bot.avatar])) : "";
   const avatars = useBotAvatars(appearanceKey, AVATAR_SIZE);
   const desks = useDeskStatus(bots.status === "ready");
   const [selecting, setSelecting] = useState(false);
   const [selected, setSelected] = useState<ReadonlySet<string>>(new Set());
   const [deskDialog, setDeskDialog] = useState<{ botIds: readonly string[]; switchModel: boolean } | null>(null);
+  // A dialog opened for a bot that has since left the list, a retired bot for
+  // one, closes: its defaults were set for bots it no longer acts on. The
+  // selection keeps the bots still listed, so it can be opened again.
+  const listed = useMemo(() => new Set(models.map((model) => model.bot.id)), [models]);
+  const ready = bots.status === "ready";
+  const deskDialogStale = ready && deskDialog !== null && deskDialog.botIds.some((botId) => !listed.has(botId));
+  const composingStale = ready && composing !== null && !listed.has(composing.bot.id);
+  useEffect(() => {
+    if (deskDialogStale) setDeskDialog(null);
+  }, [deskDialogStale]);
+  useEffect(() => {
+    if (composingStale) setComposing(null);
+  }, [composingStale]);
+  // A bot a successful list leaves out leaves the selection too, so one that
+  // comes back, an unretired bot for one, starts unselected.
+  useEffect(() => {
+    if (!ready) return;
+    setSelected((current) => {
+      const kept = [...current].filter((botId) => listed.has(botId));
+      return kept.length === current.size ? current : new Set(kept);
+    });
+  }, [ready, listed]);
+  // A request finishes on its own time. It closes, clears or navigates only for
+  // the dialog that sent it; one closed meanwhile, as when its bot retired,
+  // leaves a newer dialog and its selection alone.
+  const openDialogs = useRef<{ desk: object | null; composing: object | null }>({ desk: null, composing: null });
+  useLayoutEffect(() => {
+    openDialogs.current = { desk: deskDialog, composing };
+  }, [deskDialog, composing]);
 
   if (bots.status === "loading") {
     return (
@@ -118,7 +151,10 @@ export function BotsView({
       if (!next.delete(botId)) next.add(botId);
       return next;
     });
-  const allSelected = selected.size === models.length;
+  // Only bots with a row count as selected, also in the render before the
+  // selection drops a bot that left the list.
+  const chosen = models.map((model) => model.bot.id).filter((botId) => selected.has(botId));
+  const allSelected = chosen.length === models.length;
   const finishSelecting = () => {
     setSelecting(false);
     setSelected(new Set());
@@ -128,7 +164,7 @@ export function BotsView({
   const startConversation = (bot: BotSummary) => {
     // bots-sidebar answered this list, so its conversation_create is reachable;
     // the dialog falls back to the native composer if the call itself fails.
-    setComposing(bot);
+    setComposing({ bot });
   };
 
   const toolButton =
@@ -139,7 +175,7 @@ export function BotsView({
     <>
       <div className="cs-bots-toolbar flex min-h-7 items-center gap-1 pb-1 pl-3 pr-1">
         <span aria-live="polite" className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-foreground/73">
-          {selecting ? `${selected.size} selected` : ""}
+          {selecting ? `${chosen.length} selected` : ""}
         </span>
         {selecting ? (
           <button
@@ -182,15 +218,15 @@ export function BotsView({
       </AnimatedList>
       {selecting ? (
         <div role="toolbar" aria-label="Desk actions for selected bots" className="cs-bots-actionbar sticky bottom-0 z-10 mt-2 flex gap-1 rounded-lg border border-sidebar-border bg-sidebar p-1 shadow-sm">
-          <button type="button" className={barButton} disabled={selected.size === 0} onClick={() => setDeskDialog({ botIds: [...selected], switchModel: false })}>
+          <button type="button" className={barButton} disabled={chosen.length === 0} onClick={() => setDeskDialog({ botIds: chosen, switchModel: false })}>
             Replace desks
           </button>
-          <button type="button" className={barButton} disabled={selected.size === 0} onClick={() => setDeskDialog({ botIds: [...selected], switchModel: true })}>
+          <button type="button" className={barButton} disabled={chosen.length === 0} onClick={() => setDeskDialog({ botIds: chosen, switchModel: true })}>
             Switch model…
           </button>
         </div>
       ) : null}
-      {deskDialog !== null && dialogBots.length > 0 ? (
+      {deskDialog !== null && !deskDialogStale && dialogBots.length > 0 ? (
         <DeskDialog
           bots={dialogBots}
           statuses={desks.statuses}
@@ -198,21 +234,25 @@ export function BotsView({
           switchModel={deskDialog.switchModel}
           onClose={() => setDeskDialog(null)}
           onDone={() => {
-            setDeskDialog(null);
-            finishSelecting();
             onRefresh();
             void desks.refresh();
+            // deskDialog is the dialog this render drew, the one that sent the request.
+            if (openDialogs.current.desk !== deskDialog) return;
+            setDeskDialog(null);
+            finishSelecting();
           }}
         />
       ) : null}
-      {composing !== null ? (
+      {composing !== null && !composingStale ? (
         <BotConversationDialog
-          bot={composing}
+          bot={composing.bot}
           bots={bots}
           onClose={() => setComposing(null)}
           onCreated={(threadId) => {
-            setComposing(null);
             onRefresh();
+            // composing is the dialog this render drew, the one that sent the request.
+            if (openDialogs.current.composing !== composing) return;
+            setComposing(null);
             actions.open(threadId);
             ctx.onNavigate();
           }}
