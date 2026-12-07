@@ -1,0 +1,104 @@
+import { waitFor } from "@testing-library/react";
+import { expect, test } from "vitest";
+import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
+import { loadPluginApp, renderSlot, type PluginRpcTestHandlers } from "@get-bb/plugin-sdk/testing/app";
+import type { PluginSidebarThread, PluginThreadListProps } from "@get-bb/plugin-sdk/app";
+import plugin, { sidebarViewSchema, type cursorSidebarRpcContract } from "../src/server";
+import { DEFAULT_SIDEBAR_VIEW } from "../src/sidebar-view";
+
+const MINUTE = 60_000;
+
+function thread(id: string, overrides: Partial<PluginSidebarThread> = {}): PluginSidebarThread {
+  return {
+    id, title: id, titleFallback: null, projectId: "npi", parentThreadId: null,
+    sectionId: null, originKind: null, originPluginId: null, providerId: "codex",
+    hasPendingInteraction: false,
+    activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 0, planMode: 0, goals: 0 },
+    indicator: "none", indicatorLabel: null, isUnread: false, isPinned: false,
+    isArchived: false, environment: null, host: null,
+    createdAt: Date.now() - 60 * MINUTE, updatedAt: Date.now() - MINUTE, lastReadAt: null, latestAttentionAt: 0,
+    ...overrides,
+  };
+}
+
+function mount(rpc: Partial<PluginRpcTestHandlers<typeof cursorSidebarRpcContract>>, threads: PluginSidebarThread[], show = DEFAULT_SIDEBAR_VIEW.show) {
+  const handlers = {
+    // Updated grouping puts today's rows on screen without opening a project.
+    sidebarView: () => ({ view: { ...DEFAULT_SIDEBAR_VIEW, groupBy: "updated" as const, show } }),
+    setSidebarView: ({ view }: { view: unknown }) => ({ view: sidebarViewSchema.parse(view) }),
+    botsList: () => ({ available: false, reason: "not installed", bots: [], threadBindings: [], personalProjectId: null, projectOwners: [] }),
+    primaryHost: () => ({ hostId: "mini" }),
+    listProjectIcons: () => ({ icons: [] }),
+    listWorkspaces: () => ({ workspaces: [] }),
+    listThreadSections: () => ({ sections: [] }),
+    listThreadOrders: () => ({ orders: [] }),
+    threadRuns: ({ threads: asked }) => ({ runs: asked.map(({ threadId }) => ({ threadId, model: null, modelLabel: null, reasoningLevel: null, turnStartedAt: null })) }),
+    ...rpc,
+  } as PluginRpcTestHandlers<typeof cursorSidebarRpcContract>;
+  return loadPluginApp(() => import("../app")).then((app) =>
+    renderSlot<PluginThreadListProps, typeof cursorSidebarRpcContract>(app.threadLists[0]!, {
+      activeThreadId: null, activeProjectId: "npi", isCompactViewport: false, searchQuery: "", onNavigate: () => {},
+      Original: () => null,
+    }, {
+      rpc: handlers,
+      sidebarThreads: { projects: [{ id: "npi", name: "NPI Manager", isPersonal: false }], threads },
+    }),
+  );
+}
+
+const rows = [
+  thread("thr_run1", { title: "Discord chore #factory-test 123456", originPluginId: "discord-notifications" }),
+  thread("thr_plain", { title: "Plain thread" }),
+  thread("thr_other", { title: "Another plugin's thread", originPluginId: "factory-views" }),
+];
+
+test("a run the Discord plugin started leads its second line with the Discord mark and its channel; no other row is marked or asked about", async () => {
+  const answer = (threadIds: string[]): Record<string, string> => (threadIds.includes("thr_run1") ? { thr_run1: "factory-test" } : {});
+  const slot = await mount({ discordChannels: ({ threadIds }) => ({ channels: answer(threadIds) }) }, rows);
+
+  await waitFor(() => expect(document.querySelectorAll("[data-discord-channel]").length).toBeGreaterThan(0));
+  const marks = Array.from(document.querySelectorAll<HTMLElement>(".cs-secondary-desktop [data-discord-channel]"));
+  expect(marks.map((mark) => mark.textContent)).toEqual(["#factory-test"]);
+  const line = marks[0]!.closest<HTMLElement>(".cs-thread-info")!;
+  expect(line.closest("[data-thread-row]")?.textContent).toContain("Discord chore #factory-test");
+  expect(line.getAttribute("title")).toBe("Discord #factory-test");
+  expect(marks[0]!.querySelector('[data-icon="Discord"]')?.getAttribute("aria-hidden")).toBe("true");
+  // Only the thread the Discord plugin spawned is asked about, in one read.
+  const calls = slot.inspection.rpcCalls.filter(({ method }) => method === "discordChannels");
+  expect(calls.map(({ input }) => input)).toEqual([{ threadIds: ["thr_run1"] }]);
+  slot.lifecycle.unmount();
+});
+
+test("the Discord channel toggle in the view turns the mark off", async () => {
+  const slot = await mount(
+    { discordChannels: () => ({ channels: { thr_run1: "factory-test" } }) },
+    rows,
+    { ...DEFAULT_SIDEBAR_VIEW.show, discord: false },
+  );
+  await waitFor(() => expect(slot.inspection.rpcCalls.some(({ method }) => method === "discordChannels")).toBe(true));
+  await new Promise((resolve) => setTimeout(resolve, 50));
+  expect(document.querySelector("[data-discord-channel]")).toBeNull();
+  slot.lifecycle.unmount();
+});
+
+test("the server passes on only channel ids for the threads asked about, and marks nothing when the Discord plugin cannot answer", async () => {
+  let answer: () => Promise<unknown> = async () => ({
+    channels: { thr_run1: "factory-test", thr_run2: "Factory <@everyone>", thr_unasked: "elsewhere" },
+  });
+  const asked: unknown[] = [];
+  const host = createFakePluginHost({
+    pluginId: "cursor-sidebar",
+    sdk: { plugins: { callRpc: async (request: unknown) => { asked.push(request); return answer(); } } } as never,
+  });
+  plugin(host.bb);
+
+  expect(await host.harness.callRpc("discordChannels", { threadIds: ["thr_run1", "thr_run2", "not a thread"] }))
+    .toEqual({ channels: { thr_run1: "factory-test" } });
+  expect(asked).toMatchObject([{ pluginId: "discord-notifications", method: "threads.channels", input: { threadIds: ["thr_run1", "thr_run2"] } }]);
+
+  answer = async () => { throw new Error("plugin discord-notifications is not running"); };
+  expect(await host.harness.callRpc("discordChannels", { threadIds: ["thr_run1"] })).toEqual({ channels: {} });
+  // Nothing to ask about makes no call.
+  expect(await host.harness.callRpc("discordChannels", { threadIds: [] })).toEqual({ channels: {} });
+  expect(asked).toHaveLength(2);
+});

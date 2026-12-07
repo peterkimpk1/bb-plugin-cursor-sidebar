@@ -23,7 +23,7 @@ if your browser will not play the WebP.
 | **Chat order** | By last activity, or by status |
 | **Project order** | By hand, or by worst status and then by the project used most recently. Projects grouping only |
 | **Group order** | Most recent first, or the grouping's own default order |
-| **Show** | Updated time, model, environment, machine and the pull request mark |
+| **Show** | Updated time, model, environment, machine, the pull request mark and the Discord channel |
 | **Status filter** | Needs your input, Failed, Working, Unread, Idle |
 | **Environment filter** | Which environments appear, including chats with none |
 | **Expand All / Collapse All** | Every section and group at once |
@@ -50,6 +50,14 @@ The feed BB gives sidebars has neither fact, so the plugin's server reads them:
 the thread's resolved execution options, which BB takes from its latest turn,
 and the latest `turn/started` event of a working thread. Rows on screen ask in
 one batched call, and ask again only when their thread starts or ends a turn.
+
+A run the Discord Notifications plugin started leads its second line with the
+Discord mark and the channel it came from: `#factory-test`. The channel is the
+plugin's own channel record id, read from its start records through its
+`threads.channels` RPC; this sidebar never talks to Discord, and no message
+text, author or title reaches a row. Only threads that plugin spawned are asked
+about, so every other row shows nothing. **Show → Discord channel** turns the
+mark off.
 
 ## Decisions
 
