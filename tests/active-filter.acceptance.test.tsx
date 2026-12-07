@@ -7,6 +7,8 @@ import { sidebarViewSchema } from "../src/server";
 import { DEFAULT_SIDEBAR_VIEW } from "../src/sidebar-view";
 import { machineKind } from "../src/active";
 
+const sidebarList = () => document.querySelector<HTMLElement>("[data-sidebar-list]")!;
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 
@@ -82,7 +84,7 @@ test("Active lists every thread that matters at any depth, flat, and is remember
   expect(chip().getAttribute("aria-pressed")).toBe("false");
 
   // Outside the Active view the folded parents carry their children's attention.
-  const panel = () => screen.getByRole("region", { name: "Thread list" });
+  const panel = () => sidebarList();
   const row = (id: string) => panel().querySelector(`[data-thread-row-id="${id}"]`) as HTMLElement | null;
   await waitFor(() => expect(row("Builder desk")).not.toBeNull());
   expect(row("Asks a question")).toBeNull();
@@ -149,7 +151,7 @@ test("Active shows an empty state when nothing matters right now", async () => {
   await waitFor(() => expect(screen.getByRole("button", { name: /^Active:/ }).getAttribute("aria-label")).toBe("Active: 0 threads"));
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
   expect(await screen.findByText("All quiet")).toBeTruthy();
-  expect(screen.getByRole("region", { name: "Thread list" }).querySelector("[data-thread-row-id]")).toBeNull();
+  expect(sidebarList().querySelector("[data-thread-row-id]")).toBeNull();
   slot.lifecycle.unmount();
 });
 
@@ -167,7 +169,7 @@ test("Active keeps related workers flat without holder rows or collapse controls
     thread("Active unpinned child", { parentThreadId: "Pinned parent", activity: RUNNING, updatedAt: now }),
   ]);
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
-  const panel = screen.getByRole("region", { name: "Thread list" });
+  const panel = sidebarList();
   const ids = (kind: string) => Array.from(panel.querySelectorAll(`[data-active-kind="${kind}"] [data-thread-row-id]`), (row) => row.getAttribute("data-thread-row-id"));
   // A quiet pin keeps its row under Pinned, next to its running pinned child.
   await waitFor(() => expect(ids("pinned")).toEqual(["Pinned child", "Pinned parent"]));
@@ -194,7 +196,7 @@ test("Pinned gives each active pinned thread its own row, whatever its family", 
   const chip = () => screen.getByRole("button", { name: /^Active:/ });
   await waitFor(() => expect(chip().getAttribute("aria-label")).toBe("Active: 6 threads"));
   fireEvent.click(chip());
-  const panel = screen.getByRole("region", { name: "Thread list" });
+  const panel = sidebarList();
   const ids = (kind: string) => Array.from(panel.querySelectorAll(`[data-active-kind="${kind}"] [data-thread-row-id]`), (row) => row.getAttribute("data-thread-row-id"));
   await waitFor(() => expect(ids("pinned")).toEqual([
     "First pinned worker", "Idle pinned worker", "Pinned grandchild", "Second pinned worker", "Independent pin",
@@ -230,7 +232,7 @@ test("Active keeps quiet pins under Pinned, and leaves quiet unpinned threads ou
   ]);
   await waitFor(() => expect(screen.getByRole("button", { name: /^Active:/ }).getAttribute("aria-label")).toBe("Active: 3 threads"));
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
-  const panel = screen.getByRole("region", { name: "Thread list" });
+  const panel = sidebarList();
   await waitFor(() => expect(panel.querySelector('[data-active-kind="working"]')).not.toBeNull());
   const ids = (kind: string) => Array.from(panel.querySelectorAll(`[data-active-kind="${kind}"] [data-thread-row-id]`), (row) => row.getAttribute("data-thread-row-id"));
   expect(ids("pinned")).toEqual(["Recent idle saved child", "Idle saved child pin"]);
@@ -255,7 +257,7 @@ test("Active keeps pinned threads on top, shows the pin on every row, pins the r
   const chip = () => screen.getByRole("button", { name: /^Active:/ });
   await waitFor(() => expect(chip().getAttribute("aria-label")).toBe("Active: 3 threads, 1 needs you"));
   fireEvent.click(chip());
-  const panel = () => screen.getByRole("region", { name: "Thread list" });
+  const panel = () => sidebarList();
   await waitFor(() =>
     expect(Array.from(panel().querySelectorAll("[data-active-kind]"), (node) => node.getAttribute("aria-label"))).toEqual([
       "Pinned", "Working",
@@ -310,7 +312,7 @@ test("Clicking a machine in the Working heading fades the other machines' rows; 
   ];
   const slot = mount(app, threads);
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
-  const panel = () => screen.getByRole("region", { name: "Thread list" });
+  const panel = () => sidebarList();
   const count = (name: string) =>
     panel().querySelector(`[data-machine-count="${name}"]`) as HTMLButtonElement;
   await waitFor(() => expect(count("Mac Mini")).not.toBeNull());

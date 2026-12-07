@@ -6,6 +6,8 @@ import type { BotsListResult, cursorSidebarRpcContract } from "../src/server";
 import { sidebarViewSchema } from "../src/server";
 import { DEFAULT_SIDEBAR_VIEW } from "../src/sidebar-view";
 
+const sidebarList = () => document.querySelector<HTMLElement>("[data-sidebar-list]")!;
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const RUNNING = { workflows: 0, backgroundAgents: 1, backgroundCommands: 0, planMode: 0, goals: 0 };
@@ -55,7 +57,7 @@ function mount(app: Awaited<ReturnType<typeof loadPluginApp>>, threads: PluginSi
   });
 }
 
-const panel = () => screen.getByRole("region", { name: "Thread list" });
+const panel = () => sidebarList();
 const ids = (scope: ParentNode, selector = "[data-thread-row-id]") =>
   Array.from(scope.querySelectorAll(selector), (node) => node.getAttribute("data-thread-row-id"));
 
@@ -108,7 +110,7 @@ test("Find matches any thread by title, task key, parent, bot or project, groups
     thread("Old receiving", { title: "Receiving audit (NM-2813)", isArchived: true, updatedAt: now - HOUR }),
     thread("Unrelated", { title: "Clover heartbeat sync", updatedAt: now - HOUR }),
   ]);
-  await screen.findByRole("region", { name: "Thread list" });
+  await waitFor(() => expect(document.querySelector("[data-sidebar-list]")).not.toBeNull());
   const box = screen.getByRole("searchbox", { name: "Find a thread" }) as HTMLInputElement;
 
   // "/" from outside a text field focuses it.

@@ -84,8 +84,9 @@ so retrying one can send it twice; the card says so. **Let go** leaves it
 undelivered. These cards count toward the chip until one or the other.
 
 Decisions and Active each replace the list, so one turns the other off, and
-turning either off returns to the thread list. The queue refreshes every two
-minutes, when the window comes back into view, and when the list opens.
+turning either off returns to the thread list. A query in Find shows its
+matches in place of all three until it is cleared. The queue refreshes every
+two minutes, when the window comes back into view, and when the list opens.
 Without Opsdesk the chip is hidden.
 
 ## Mobile

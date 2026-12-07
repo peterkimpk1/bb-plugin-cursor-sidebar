@@ -1,4 +1,4 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { loadPluginApp, renderSlot, type PluginRpcTestHandlers } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginSidebarThread, PluginThreadListProps } from "@get-bb/plugin-sdk/app";
@@ -6,6 +6,8 @@ import type { BotsListResult, cursorSidebarRpcContract } from "../src/server";
 import { sidebarViewSchema } from "../src/server";
 import { DEFAULT_SIDEBAR_VIEW } from "../src/sidebar-view";
 import { planPinWrites } from "../src/pin-scope";
+
+const sidebarList = () => document.querySelector<HTMLElement>("[data-sidebar-list]")!;
 
 const MINUTE = 60_000;
 
@@ -73,8 +75,8 @@ const deskFamily = () => {
 test("A pinned child lifts into Pinned by itself with its sub-threads, and pins and unpins touch only the row's thread", async () => {
   const app = await loadPluginApp(() => import("../app"));
   const slot = mount(app, deskFamily());
-  await screen.findByRole("region", { name: "Thread list" });
-  const panel = () => screen.getByRole("region", { name: "Thread list" });
+  await waitFor(() => expect(document.querySelector("[data-sidebar-list]")).not.toBeNull());
+  const panel = () => sidebarList();
   const pinnedBlock = () => {
     const heading = within(panel()).getByRole("button", { name: "Collapse Pinned" }).parentElement!;
     return heading.nextElementSibling as HTMLElement;

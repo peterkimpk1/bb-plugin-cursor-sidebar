@@ -6,6 +6,8 @@ import type { BotsListResult, SidebarView, cursorSidebarRpcContract } from "../s
 import { sidebarViewSchema } from "../src/server";
 import { DEFAULT_SIDEBAR_VIEW } from "../src/sidebar-view";
 
+const sidebarList = () => document.querySelector<HTMLElement>("[data-sidebar-list]")!;
+
 function thread(id: string, overrides: Partial<PluginSidebarThread> = {}): PluginSidebarThread {
   return {
     id, title: id, titleFallback: null, projectId: "npi", parentThreadId: null,
@@ -73,9 +75,9 @@ async function mount(initialView: SidebarView) {
   return { slot, savedView: () => savedView };
 }
 
-const list = () => screen.getByRole("region", { name: "Thread list" });
+const list = () => sidebarList();
 
-test("Active on and off, and a search and back, each remount the list and keep Peter's Cursor view", async () => {
+test("Active on and off, and a search and back, each replace the list, name it for what it shows, and keep Peter's Cursor view", async () => {
   const { slot, savedView } = await mount({
     ...DEFAULT_SIDEBAR_VIEW, groupBy: "status", sortConversationsBy: "status",
     show: { updated: false, environment: false, model: false, host: false, pr: false, discord: false },
@@ -116,25 +118,29 @@ test("Active on and off, and a search and back, each remount the list and keep P
   }
 
   const threadRows = () => Array.from(list().querySelectorAll("[data-sidebar-thread-id]"), (row) => row.getAttribute("data-sidebar-thread-id"));
-  let threadsList = assertThreads().querySelector(".cs-grouping-swap");
+  assertThreads();
+  // The list is a region named for what it shows.
+  expect(screen.getByRole("region", { name: "Thread list" })).toBe(list());
   const chosenRows = threadRows();
   expect(chosenRows.indexOf("Building the plugin")).toBeLessThan(chosenRows.indexOf("Chosen conversation"));
 
-  // Active replaces the thread list, so turning it off mounts a new one.
+  // Active replaces the thread list; turning it off brings the same view back.
   const activeChip = () => screen.getByRole("button", { name: /^Active:/ });
   fireEvent.click(activeChip());
   await waitFor(() => expect(list().querySelector("[data-active-view]")).not.toBeNull());
-  expect(threadsList?.isConnected).toBe(false);
+  expect(screen.getByRole("region", { name: "Active threads" })).toBe(list());
+  expect(screen.queryByRole("region", { name: "Thread list" })).toBeNull();
   fireEvent.click(activeChip());
   await waitFor(() => expect(list().querySelector("[data-active-view]")).toBeNull());
-  threadsList = assertThreads().querySelector(".cs-grouping-swap");
+  assertThreads();
+  expect(screen.getByRole("region", { name: "Thread list" })).toBe(list());
   expect(threadRows()).toEqual(chosenRows);
 
   // So does a search, and clearing it.
   const box = screen.getByRole("searchbox", { name: "Find a thread" });
   fireEvent.change(box, { target: { value: "Loose" } });
   await waitFor(() => expect(list().querySelector("[data-search-view]")).not.toBeNull());
-  expect(threadsList?.isConnected).toBe(false);
+  expect(screen.getByRole("region", { name: "Find results" })).toBe(list());
   fireEvent.change(box, { target: { value: "" } });
   await waitFor(() => expect(list().querySelector("[data-search-view]")).toBeNull());
   assertThreads();

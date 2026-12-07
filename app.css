@@ -452,9 +452,6 @@
   background-color: color-mix(in oklab, var(--sidebar-foreground) 8%, transparent);
 }
 
-button.cs-needs-you-count { cursor: pointer; }
-button.cs-needs-you-count:hover { filter: brightness(1.15); }
-
 /* A pinned row's pin reads filled; Hugeicons draws strokes only. */
 /* Rows on other machines while one machine is focused. */
 [data-thread-row-id] {

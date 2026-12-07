@@ -1356,7 +1356,8 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
       <div
         ref={listRef}
         role="region"
-        aria-label="Thread list"
+        aria-label={searching ? "Find results" : decisionsOn ? "Decisions" : activeOn ? "Active threads" : "Thread list"}
+        data-sidebar-list=""
         data-fade-more={listHasMore ? "true" : undefined}
         onKeyDown={handleListKeyDown}
         className="min-h-0 flex-1 overflow-y-auto px-1.5 pt-2 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
