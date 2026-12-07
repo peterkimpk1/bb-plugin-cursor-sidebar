@@ -9,9 +9,9 @@ function typingIn(target: EventTarget | null): boolean {
 }
 
 /**
- * Find any thread by its words. It sits under the tabs on every tab; while it
- * holds a query, the list below shows the matches instead of the tab's own
- * list. "/" focuses it from anywhere outside a text field, and Escape clears it.
+ * Find any thread by its words. It sits under the view chips; while it holds a
+ * query, the list below shows the matches instead of its own list. "/" focuses
+ * it from anywhere outside a text field, and Escape clears it.
  */
 export function FindBar({ query, onChange }: { query: string; onChange: (query: string) => void }) {
   const input = useRef<HTMLInputElement>(null);

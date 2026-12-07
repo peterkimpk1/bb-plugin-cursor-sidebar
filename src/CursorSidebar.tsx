@@ -106,15 +106,14 @@ import { Drawer } from "./Drawer";
 import { useShortcutGuide } from "./useShortcutGuide";
 import { ICON_BTN } from "./icon-btn";
 import { ShowMoreButton } from "./ShowMoreButton";
-import { ActiveFilterChip, DecisionsChip, SidebarTabSwitch, useActiveFilter, useDecisionsView, useSidebarTab } from "./SidebarTabs";
+import { ActiveFilterChip, DecisionsChip, ViewChipRow, useActiveFilter, useDecisionsView } from "./ViewChips";
 import { DecisionsView } from "./DecisionsView";
 import { useDecisions } from "./useDecisions";
 import { useBots } from "./useBots";
-import { membersByBot, threadOwners } from "./bots";
+import { threadOwners } from "./bots";
 import { activeEntries, needsInput, searchEntries, shortMachineName } from "./active";
 import { FindBar } from "./FindBar";
 import { ActiveView } from "./ActiveView";
-import { BotsView, useBotModels } from "./BotsView";
 
 
 /**
@@ -942,25 +941,14 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
     [ctx, projects, sections],
   );
 
-  // Bots tab. Bots come from the bots-sidebar plugin; their conversations are
-  // this same visible feed, joined through bots-sidebar's thread bindings.
-  const [tab, setTab] = useSidebarTab();
+  // Active and Find name each thread's owning bot. Bots come from the
+  // bots-sidebar plugin, joined to this feed through its thread bindings.
   const visibleKey = useMemo(() => visible.map((thread) => thread.id).join(","), [visible]);
   const bots = useBots(visibleKey);
   const botBindings = bots.status === "ready" ? bots.threadBindings : null;
-  const botMembers = useMemo(
-    () => membersByBot(visible, botBindings ?? []),
-    [botBindings, visible],
-  );
-  const botModels = useBotModels(bots, botMembers);
-  const botsNeedingYou = useMemo(
-    () => botModels.reduce((total, model) => total + model.facts.needsYou, 0),
-    [botModels],
-  );
-  const expandedBots = usePersistentIds("bb-plugin-cursor-sidebar:expanded-bots:v1");
-  // Bot rows reuse the thread row, but a bot's list has no manual order or
-  // folders to drop into, so a drag there would have nowhere to commit.
-  const botsCtx = useMemo<TreeContext>(
+  // Flat lists (Active, Find) reuse the thread row, but have no manual order
+  // or folders to drop into, so a drag there would have nowhere to commit.
+  const flatCtx = useMemo<TreeContext>(
     () => ({
       ...ctx,
       canDragThreads: false,
@@ -973,12 +961,12 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
     [ctx],
   );
 
-  // Active filter: one flat list over every visible thread at any depth, the
-  // same on both tabs. Rows there speak only for themselves, since each child
-  // that matters has a row of its own.
+  // Active filter: one flat list over every visible thread at any depth. Rows
+  // there speak only for themselves, since each child that matters has a row
+  // of its own.
   const [activeOn, setActiveOn] = useActiveFilter();
   // The decision queue replaces the list the way Active does; the two are
-  // never on together, and picking a tab goes back to that tab's list.
+  // never on together.
   const [decisionsOn, setDecisionsOn] = useDecisionsView();
   const decisions = useDecisions(decisionsOn);
   const showDecisions = useCallback(
@@ -1008,7 +996,7 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
   );
   const activeCtx = useMemo<TreeContext>(
     () => ({
-      ...botsCtx,
+      ...flatCtx,
       descendantsById: new Map(),
       // A flat row pins its own thread, as every row does.
       canPin: (threadId: string) => {
@@ -1031,7 +1019,7 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
         return thread === undefined ? undefined : worstThreadStatus([thread]);
       },
     }),
-    [actions, botsCtx, rawById, visibleById],
+    [actions, flatCtx, rawById, visibleById],
   );
   const activeBotNameOf = useCallback(
     (threadId: string) => {
@@ -1346,40 +1334,29 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
       onMarkAllRead={() => { void markAllRead(); }}
     >
     <div data-cursor-sidebar-root="" className="flex min-h-0 flex-1 flex-col">
-      <SidebarTabSwitch
-        tab={tab}
-        onChange={(next) => {
-          setTab(next);
-          setDecisionsOn(false);
-        }}
-        badges={{ bots: botsNeedingYou }}
-        accessory={
-          <>
-            <ActiveFilterChip
-              on={activeOn}
-              onChange={showActive}
-              count={active.length}
-              needsYou={activeNeedsYou}
-            />
-            {decisions.state.status === "ready" || decisionsOn ? (
-              <DecisionsChip
-                on={decisionsOn}
-                onChange={showDecisions}
-                count={decisions.count}
-                overdue={decisions.overdue}
-              />
-            ) : null}
-          </>
-        }
-      />
+      <ViewChipRow>
+        <ActiveFilterChip
+          on={activeOn}
+          onChange={showActive}
+          count={active.length}
+          needsYou={activeNeedsYou}
+        />
+        {decisions.state.status === "ready" || decisionsOn ? (
+          <DecisionsChip
+            on={decisionsOn}
+            onChange={showDecisions}
+            count={decisions.count}
+            overdue={decisions.overdue}
+          />
+        ) : null}
+      </ViewChipRow>
       <FindBar query={query} onChange={setQuery} />
-      {tab === "threads" && !searching ? <SidebarViewSyncNotice sync={sidebarView.sync} onRetry={sidebarView.retry} /> : null}
+      {!searching ? <SidebarViewSyncNotice sync={sidebarView.sync} onRetry={sidebarView.retry} /> : null}
 
       <div
         ref={listRef}
-        id={`cs-tabpanel-${tab}`}
-        role="tabpanel"
-        aria-labelledby={`cs-tab-${tab}`}
+        role="region"
+        aria-label="Thread list"
         data-fade-more={listHasMore ? "true" : undefined}
         onKeyDown={handleListKeyDown}
         className="min-h-0 flex-1 overflow-y-auto px-1.5 pt-2 pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
@@ -1457,16 +1434,6 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
                 pinnedOf={activePinnedOf}
                 machineOf={activeMachineOf}
                 onMarkRead={markThreadsRead}
-              />
-            </div>
-          ) : tab === "bots" ? (
-            <div key="bots" className="cs-grouping-swap">
-              <BotsView
-                bots={bots}
-                models={botModels}
-                ctx={botsCtx}
-                expandedBots={expandedBots}
-                onRefresh={() => { void bots.refresh(); }}
               />
             </div>
           ) : (

@@ -26,8 +26,8 @@ function thread(id: string, overrides: Partial<PluginSidebarThread> = {}): Plugi
 const RUNNING = { workflows: 0, backgroundAgents: 1, backgroundCommands: 0, planMode: 0, goals: 0 };
 
 const bots: BotsListResult = {
-  available: true, reason: null, personalProjectId: "personal", projectOwners: [],
-  bots: [{ id: "builder", name: "Builder", role: "Implementation" }],
+  available: true, reason: null,
+  bots: [{ id: "builder", name: "Builder" }],
   threadBindings: [{ botId: "builder", threadId: "Builder desk" }],
 };
 
@@ -37,8 +37,6 @@ function rpcFor() {
     sidebarView: () => ({ view: { ...DEFAULT_SIDEBAR_VIEW, groupBy: "updated" as const } }),
     setSidebarView: ({ view }) => ({ view: sidebarViewSchema.parse(view) }),
     botsList: () => bots,
-    botsAvatars: () => ({ avatars: {} }),
-    botsDeskStatus: () => ({ available: true, bots: [] }),
     primaryHost: () => ({ hostId: "mini" }),
     listProjectIcons: () => ({ icons: [] }),
     listWorkspaces: () => ({ workspaces: [] }),
@@ -60,7 +58,7 @@ function mount(app: Awaited<ReturnType<typeof loadPluginApp>>, threads: PluginSi
   }, { rpc, sidebarThreads: { projects, threads } });
 }
 
-test("Active lists every thread that matters at any depth, flat, on both tabs, and is remembered per window", async () => {
+test("Active lists every thread that matters at any depth, flat, and is remembered per window", async () => {
   const app = await loadPluginApp(() => import("../app"));
   const now = Date.now();
   const threads = [
@@ -84,7 +82,7 @@ test("Active lists every thread that matters at any depth, flat, on both tabs, a
   expect(chip().getAttribute("aria-pressed")).toBe("false");
 
   // Outside the Active view the folded parents carry their children's attention.
-  const panel = () => screen.getByRole("tabpanel");
+  const panel = () => screen.getByRole("region", { name: "Thread list" });
   const row = (id: string) => panel().querySelector(`[data-thread-row-id="${id}"]`) as HTMLElement | null;
   await waitFor(() => expect(row("Builder desk")).not.toBeNull());
   expect(row("Asks a question")).toBeNull();
@@ -132,22 +130,15 @@ test("Active lists every thread that matters at any depth, flat, on both tabs, a
     ),
   );
 
-  // The same flat list on the Bots tab, with the filter still on.
-  fireEvent.click(screen.getByRole("tab", { name: /^Bots/ }));
-  expect(chip().getAttribute("aria-pressed")).toBe("true");
-  expect(panel().querySelector("[data-bot-row]")).toBeNull();
-  expect(activeIds()).toEqual(expected);
-
-  // A new mount in the same window comes back filtered, on the same tab.
+  // A new mount in the same window comes back filtered.
   slot.lifecycle.unmount();
   slot = mount(app, threads);
   await waitFor(() => expect(chip().getAttribute("aria-pressed")).toBe("true"));
-  expect(screen.getByRole("tab", { name: /^Bots/ }).getAttribute("aria-selected")).toBe("true");
   await waitFor(() => expect(activeIds()).toEqual(expected));
 
-  // Off returns the tab's own list.
+  // Off returns the thread list.
   fireEvent.click(chip());
-  await waitFor(() => expect(panel().querySelector("[data-bot-row]")).not.toBeNull());
+  await waitFor(() => expect(row("Builder desk")).not.toBeNull());
   expect(panel().querySelector("[data-active-view]")).toBeNull();
   slot.lifecycle.unmount();
 });
@@ -158,7 +149,7 @@ test("Active shows an empty state when nothing matters right now", async () => {
   await waitFor(() => expect(screen.getByRole("button", { name: /^Active:/ }).getAttribute("aria-label")).toBe("Active: 0 threads"));
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
   expect(await screen.findByText("All quiet")).toBeTruthy();
-  expect(screen.getByRole("tabpanel").querySelector("[data-thread-row-id]")).toBeNull();
+  expect(screen.getByRole("region", { name: "Thread list" }).querySelector("[data-thread-row-id]")).toBeNull();
   slot.lifecycle.unmount();
 });
 
@@ -176,7 +167,7 @@ test("Active keeps related workers flat without holder rows or collapse controls
     thread("Active unpinned child", { parentThreadId: "Pinned parent", activity: RUNNING, updatedAt: now }),
   ]);
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
-  const panel = screen.getByRole("tabpanel");
+  const panel = screen.getByRole("region", { name: "Thread list" });
   const ids = (kind: string) => Array.from(panel.querySelectorAll(`[data-active-kind="${kind}"] [data-thread-row-id]`), (row) => row.getAttribute("data-thread-row-id"));
   // A quiet pin keeps its row under Pinned, next to its running pinned child.
   await waitFor(() => expect(ids("pinned")).toEqual(["Pinned child", "Pinned parent"]));
@@ -203,7 +194,7 @@ test("Pinned gives each active pinned thread its own row, whatever its family", 
   const chip = () => screen.getByRole("button", { name: /^Active:/ });
   await waitFor(() => expect(chip().getAttribute("aria-label")).toBe("Active: 6 threads"));
   fireEvent.click(chip());
-  const panel = screen.getByRole("tabpanel");
+  const panel = screen.getByRole("region", { name: "Thread list" });
   const ids = (kind: string) => Array.from(panel.querySelectorAll(`[data-active-kind="${kind}"] [data-thread-row-id]`), (row) => row.getAttribute("data-thread-row-id"));
   await waitFor(() => expect(ids("pinned")).toEqual([
     "First pinned worker", "Idle pinned worker", "Pinned grandchild", "Second pinned worker", "Independent pin",
@@ -239,7 +230,7 @@ test("Active keeps quiet pins under Pinned, and leaves quiet unpinned threads ou
   ]);
   await waitFor(() => expect(screen.getByRole("button", { name: /^Active:/ }).getAttribute("aria-label")).toBe("Active: 3 threads"));
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
-  const panel = screen.getByRole("tabpanel");
+  const panel = screen.getByRole("region", { name: "Thread list" });
   await waitFor(() => expect(panel.querySelector('[data-active-kind="working"]')).not.toBeNull());
   const ids = (kind: string) => Array.from(panel.querySelectorAll(`[data-active-kind="${kind}"] [data-thread-row-id]`), (row) => row.getAttribute("data-thread-row-id"));
   expect(ids("pinned")).toEqual(["Recent idle saved child", "Idle saved child pin"]);
@@ -264,7 +255,7 @@ test("Active keeps pinned threads on top, shows the pin on every row, pins the r
   const chip = () => screen.getByRole("button", { name: /^Active:/ });
   await waitFor(() => expect(chip().getAttribute("aria-label")).toBe("Active: 3 threads, 1 needs you"));
   fireEvent.click(chip());
-  const panel = () => screen.getByRole("tabpanel");
+  const panel = () => screen.getByRole("region", { name: "Thread list" });
   await waitFor(() =>
     expect(Array.from(panel().querySelectorAll("[data-active-kind]"), (node) => node.getAttribute("aria-label"))).toEqual([
       "Pinned", "Working",
@@ -319,7 +310,7 @@ test("Clicking a machine in the Working heading fades the other machines' rows; 
   ];
   const slot = mount(app, threads);
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
-  const panel = () => screen.getByRole("tabpanel");
+  const panel = () => screen.getByRole("region", { name: "Thread list" });
   const count = (name: string) =>
     panel().querySelector(`[data-machine-count="${name}"]`) as HTMLButtonElement;
   await waitFor(() => expect(count("Mac Mini")).not.toBeNull());

@@ -112,11 +112,10 @@ export type {
 } from "./decisions-bridge";
 
 /**
- * The Bots tab reads bots from the separate `bots-sidebar` plugin. A plugin's
- * app can only call its own RPC, so this server forwards to bots-sidebar's
- * `bots_list` / `conversation_create` through `bb.sdk.plugins.callRpc`. Only the
- * fields the tab draws are kept, and every optional piece degrades to null
- * instead of failing the whole list, so a newer bots-sidebar still renders.
+ * Active and Find name a thread's owning bot, read from the separate
+ * `bots-sidebar` plugin. A plugin's app can only call its own RPC, so this
+ * server forwards bots-sidebar's `bots_list` through `bb.sdk.plugins.callRpc`
+ * and keeps only each bot's id and name and the thread bindings.
  */
 export const BOTS_PLUGIN_ID = "bots-sidebar";
 
@@ -131,102 +130,18 @@ export const DISCORD_PLUGIN_ID = "discord-notifications";
 const DISCORD_THREAD_ID = /^thr_[a-z0-9_-]{1,64}$/;
 const DISCORD_CHANNEL_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
-const botLaunchPresetSchema = z
-  .object({
-    execution: z
-      .object({
-        providerId: z.string().min(1),
-        model: z.string().min(1),
-        reasoningLevel: z.string().min(1),
-        serviceTier: z.string().min(1).optional(),
-        permissionMode: z.enum(["accept-edits", "auto", "full"]).nullable(),
-      })
-      .nullable(),
-    workspace: z.enum(["checkout", "worktree"]),
-    initialPrompt: z.string(),
-  })
-  .nullable()
-  .optional()
-  .catch(null);
-
-/** A bot's desk model as bots-sidebar stores it in settings.json. */
-const deskModelSchema = z.object({
-  providerId: z.string().min(1),
-  model: z.string().min(1),
-  reasoningLevel: z.string().min(1),
-  serviceTier: z.string().min(1).optional(),
-});
-export type DeskModel = z.infer<typeof deskModelSchema>;
-const deskOverrideSchema = deskModelSchema.extend({ until: z.string().min(1) });
-
 const botSchema = z.object({
   id: z.string().min(1),
   name: z.string(),
-  role: z.string().catch(""),
-  avatar: z
-    .object({
-      color: z.string().regex(/^#[0-9a-fA-F]{6}$/),
-      shape: z.string().optional(),
-      expression: z.string().optional(),
-      motion: z.string().optional(),
-    })
-    .nullable()
-    .optional()
-    .catch(null),
-  hostId: z.string().nullable().optional().catch(null),
-  mainThreadId: z.string().nullable().optional().catch(null),
-  threadOrder: z.array(z.string()).optional().catch(undefined),
-  linkedProjectIds: z.array(z.string()).optional().catch(undefined),
-  legacyHomeProjectId: z.string().nullable().optional().catch(null),
-  // When bots-sidebar retired the bot. A retired bot stays in bots_list, so
-  // its conversations keep their owner, but the Bots tab leaves it out.
-  retiredAt: z.string().nullable().optional().catch(null),
-  launchPreset: botLaunchPresetSchema,
-  // Only the desk keys of the bot's private settings reach this plugin.
-  settings: z
-    .object({
-      desk: deskModelSchema.nullable().optional().catch(null),
-      deskOverride: deskOverrideSchema.nullable().optional().catch(null),
-    })
-    .optional()
-    .catch(undefined),
 });
 export type BotSummary = z.infer<typeof botSchema>;
 
-const deskStatusSchema = z.object({
-  botId: z.string().min(1),
-  deskId: z.string().nullable(),
-  providerId: z.string().nullable(),
-  model: z.string().nullable(),
-  contextTokens: z.number().nullable().catch(null),
-  liveChildren: z.number().int().nonnegative().catch(0),
-  desk: deskModelSchema.nullable().catch(null),
-  deskOverride: deskOverrideSchema.nullable().catch(null),
-  effective: deskModelSchema.nullable().catch(null),
-});
-export type DeskStatus = z.infer<typeof deskStatusSchema>;
-
-const deskReplaceResultSchema = z.object({
-  botId: z.string().min(1),
-  oldDeskId: z.string().nullable(),
-  newDeskId: z.string().nullable(),
-  moved: z.array(z.string()),
-  automationsRetargeted: z.array(z.string()),
-  automationsPending: z.array(z.string()).optional(),
-  skipped: z.string().optional(),
-  error: z.string().optional(),
-});
-export type DeskReplaceResult = z.infer<typeof deskReplaceResultSchema>;
-
 const botBindingSchema = z.object({ threadId: z.string().min(1), botId: z.string().min(1) });
-const botProjectOwnerSchema = z.object({ projectId: z.string().min(1), botId: z.string().min(1) });
 
 /** The subset of bots-sidebar's `bots_list` output this plugin reads. */
 const botsListUpstreamSchema = z.object({
   bots: z.array(botSchema),
   threadBindings: z.array(botBindingSchema),
-  personalProjectId: z.string().nullable().optional().catch(null),
-  projectOwners: z.array(botProjectOwnerSchema).optional().catch(undefined),
 });
 
 export const botsListOutputSchema = z.object({
@@ -235,8 +150,6 @@ export const botsListOutputSchema = z.object({
   reason: z.string().nullable(),
   bots: z.array(botSchema),
   threadBindings: z.array(botBindingSchema),
-  personalProjectId: z.string().nullable(),
-  projectOwners: z.array(botProjectOwnerSchema),
 });
 export type BotsListResult = z.infer<typeof botsListOutputSchema>;
 
@@ -244,33 +157,6 @@ export const cursorSidebarRpcContract = defineRpcContract({
   botsList: {
     input: z.object({}),
     output: botsListOutputSchema,
-  },
-  botsAvatars: {
-    // bots-sidebar renders its own avatars to static SVG; this plugin only shows them.
-    input: z.object({ size: z.number().int().min(12).max(96) }),
-    output: z.object({ avatars: z.record(z.string(), z.object({ idle: z.string(), working: z.string() })) }),
-  },
-  botsConversationCreate: {
-    // The request is bots-sidebar's (and the SDK's) NewThreadRequest; it is
-    // validated by bots-sidebar, the owner of that contract, not re-declared here.
-    input: z.object({
-      botId: z.string().trim().min(1),
-      request: z.record(z.string(), z.json()),
-    }),
-    output: z.object({ threadId: z.string() }),
-  },
-  botsDeskStatus: {
-    input: z.object({}),
-    output: z.object({ available: z.boolean(), bots: z.array(deskStatusSchema) }),
-  },
-  botsDeskReplace: {
-    // bots-sidebar validates the request and replaces the desks one bot at a time.
-    input: z.object({
-      botIds: z.array(z.string().min(1)).min(1).max(20),
-      desk: deskModelSchema.nullable().optional(),
-      until: z.string().min(1).nullable().optional(),
-    }),
-    output: z.object({ results: z.array(deskReplaceResultSchema) }),
   },
   discordChannels: {
     input: z.object({ threadIds: z.array(z.string().min(1)).max(200) }),
@@ -558,22 +444,6 @@ export default function plugin(bb: BbPluginApi) {
   }
 
   bb.rpc.register(cursorSidebarRpcContract, {
-    async botsAvatars({ size }) {
-      try {
-        const upstream = await bb.sdk.plugins.callRpc({
-          pluginId: BOTS_PLUGIN_ID,
-          method: "bot_avatar_markup",
-          input: { size },
-          outputSchema: z.object({
-            avatars: z.array(z.object({ botId: z.string(), idle: z.string(), working: z.string() })),
-          }),
-        });
-        return { avatars: Object.fromEntries(upstream.avatars.map((a) => [a.botId, { idle: a.idle, working: a.working }])) };
-      } catch {
-        // An older bots-sidebar without avatar markup: the tab falls back to initials.
-        return { avatars: {} };
-      }
-    },
     async botsList(): Promise<BotsListResult> {
       try {
         const upstream = await bb.sdk.plugins.callRpc({
@@ -587,50 +457,16 @@ export default function plugin(bb: BbPluginApi) {
           reason: null,
           bots: upstream.bots,
           threadBindings: upstream.threadBindings,
-          personalProjectId: upstream.personalProjectId ?? null,
-          projectOwners: upstream.projectOwners ?? [],
         };
       } catch (cause) {
-        // Not installed, disabled, or failing: the tab shows its empty state.
+        // Not installed, disabled, or failing: rows name no bot.
         return {
           available: false,
           reason: cause instanceof Error ? cause.message : String(cause),
           bots: [],
           threadBindings: [],
-          personalProjectId: null,
-          projectOwners: [],
         };
       }
-    },
-    async botsConversationCreate({ botId, request }) {
-      return bb.sdk.plugins.callRpc({
-        pluginId: BOTS_PLUGIN_ID,
-        method: "conversation_create",
-        input: { botId, request },
-        outputSchema: z.object({ threadId: z.string().min(1) }),
-      });
-    },
-    async botsDeskStatus() {
-      try {
-        const upstream = await bb.sdk.plugins.callRpc({
-          pluginId: BOTS_PLUGIN_ID,
-          method: "desk_status",
-          input: null,
-          outputSchema: z.object({ bots: z.array(deskStatusSchema) }),
-        });
-        return { available: true, bots: upstream.bots };
-      } catch {
-        // An older bots-sidebar without desks: rows fall back to their saved desk settings.
-        return { available: false, bots: [] };
-      }
-    },
-    async botsDeskReplace(input) {
-      return bb.sdk.plugins.callRpc({
-        pluginId: BOTS_PLUGIN_ID,
-        method: "desk_replace",
-        input,
-        outputSchema: z.object({ results: z.array(deskReplaceResultSchema) }),
-      });
     },
     async discordChannels({ threadIds }) {
       const asked = new Set(threadIds.filter((id) => DISCORD_THREAD_ID.test(id)));

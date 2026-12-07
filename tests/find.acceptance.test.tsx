@@ -24,8 +24,8 @@ function thread(id: string, overrides: Partial<PluginSidebarThread> = {}): Plugi
 }
 
 const bots: BotsListResult = {
-  available: true, reason: null, personalProjectId: "personal", projectOwners: [],
-  bots: [{ id: "chief", name: "Chief", role: "Chief of staff" }],
+  available: true, reason: null,
+  bots: [{ id: "chief", name: "Chief" }],
   threadBindings: [{ botId: "chief", threadId: "Chief desk" }],
 };
 
@@ -34,8 +34,6 @@ function mount(app: Awaited<ReturnType<typeof loadPluginApp>>, threads: PluginSi
     sidebarView: () => ({ view: { ...DEFAULT_SIDEBAR_VIEW, groupBy: "updated" as const } }),
     setSidebarView: ({ view }) => ({ view: sidebarViewSchema.parse(view) }),
     botsList: () => bots,
-    botsAvatars: () => ({ avatars: {} }),
-    botsDeskStatus: () => ({ available: true, bots: [] }),
     primaryHost: () => ({ hostId: "mini" }),
     listProjectIcons: () => ({ icons: [] }),
     listWorkspaces: () => ({ workspaces: [] }),
@@ -57,7 +55,7 @@ function mount(app: Awaited<ReturnType<typeof loadPluginApp>>, threads: PluginSi
   });
 }
 
-const panel = () => screen.getByRole("tabpanel");
+const panel = () => screen.getByRole("region", { name: "Thread list" });
 const ids = (scope: ParentNode, selector = "[data-thread-row-id]") =>
   Array.from(scope.querySelectorAll(selector), (node) => node.getAttribute("data-thread-row-id"));
 
@@ -110,7 +108,7 @@ test("Find matches any thread by title, task key, parent, bot or project, groups
     thread("Old receiving", { title: "Receiving audit (NM-2813)", isArchived: true, updatedAt: now - HOUR }),
     thread("Unrelated", { title: "Clover heartbeat sync", updatedAt: now - HOUR }),
   ]);
-  fireEvent.click(await screen.findByRole("tab", { name: "Threads" }));
+  await screen.findByRole("region", { name: "Thread list" });
   const box = screen.getByRole("searchbox", { name: "Find a thread" }) as HTMLInputElement;
 
   // "/" from outside a text field focuses it.
