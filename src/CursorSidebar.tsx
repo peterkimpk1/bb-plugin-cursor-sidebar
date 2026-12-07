@@ -54,6 +54,7 @@ import {
   planConversations,
 } from "./conversations";
 import { useWorkspaces } from "./useWorkspaces";
+import { useDiscordChannels } from "./useDiscordChannels";
 import { usePrimaryHost } from "./usePrimaryHost";
 import { useProjectIcons } from "./useProjectIcons";
 import { ProjectIconPicker } from "./ProjectIconPicker";
@@ -142,6 +143,7 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
   const threads = useMemo(() => resolveThreadDisplayTitles(projectedThreads), [projectedThreads]);
   const projectedById = useMemo(() => new Map(projectedThreads.map((thread) => [thread.id, thread])), [projectedThreads]);
   const workspacePaths = useWorkspaces(rawThreads);
+  const discordChannels = useDiscordChannels(rawThreads);
   const primaryHostId = usePrimaryHost();
   const rawById = useMemo(() => new Map(rawThreads.map((thread) => [thread.id, thread])), [rawThreads]);
   const [creatingProject, setCreatingProject] = useState(false);
@@ -862,6 +864,7 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
     () => ({
       rawById,
       workspacePaths,
+      discordChannels,
       primaryHostId,
       visibleById,
       descendantsById,
@@ -910,7 +913,7 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
       shortcutKeys,
     }),
     [
-      rawById, workspacePaths, primaryHostId,
+      rawById, workspacePaths, discordChannels, primaryHostId,
       shortcutKeys,
       activeThreadId,
       canPin,

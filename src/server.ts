@@ -83,6 +83,8 @@ const sidebarViewSchema = z
       model: z.boolean().default(true),
       host: z.boolean(),
       pr: z.boolean(),
+      // Added for NM-3625; a stored view from before has no key and shows it.
+      discord: z.boolean().default(true),
     }),
   })
   .strict();
@@ -117,6 +119,17 @@ export type {
  * instead of failing the whole list, so a newer bots-sidebar still renders.
  */
 export const BOTS_PLUGIN_ID = "bots-sidebar";
+
+/**
+ * A run the Discord plugin started carries a Discord mark and its channel
+ * (NM-3625). The channel comes from that plugin's own records through
+ * its `threads.channels` read; this sidebar never talks to Discord. Only a
+ * channel record's id leaves that plugin, and only one shaped like one is
+ * shown here, so no Discord text reaches a row.
+ */
+export const DISCORD_PLUGIN_ID = "discord-notifications";
+const DISCORD_THREAD_ID = /^thr_[a-z0-9_-]{1,64}$/;
+const DISCORD_CHANNEL_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
 
 const botLaunchPresetSchema = z
   .object({
@@ -258,6 +271,10 @@ export const cursorSidebarRpcContract = defineRpcContract({
       until: z.string().min(1).nullable().optional(),
     }),
     output: z.object({ results: z.array(deskReplaceResultSchema) }),
+  },
+  discordChannels: {
+    input: z.object({ threadIds: z.array(z.string().min(1)).max(200) }),
+    output: z.object({ channels: z.record(z.string(), z.string()) }),
   },
   listWorkspaces: {
     input: z.object({ environmentIds: z.array(z.string().min(1)).max(100) }),
@@ -614,6 +631,26 @@ export default function plugin(bb: BbPluginApi) {
         input,
         outputSchema: z.object({ results: z.array(deskReplaceResultSchema) }),
       });
+    },
+    async discordChannels({ threadIds }) {
+      const asked = new Set(threadIds.filter((id) => DISCORD_THREAD_ID.test(id)));
+      if (asked.size === 0) return { channels: {} };
+      try {
+        const upstream = await bb.sdk.plugins.callRpc({
+          pluginId: DISCORD_PLUGIN_ID,
+          method: "threads.channels",
+          input: { threadIds: [...asked] },
+          outputSchema: z.object({ channels: z.record(z.string(), z.string()) }),
+        });
+        return {
+          channels: Object.fromEntries(
+            Object.entries(upstream.channels).filter(([id, channel]) => asked.has(id) && DISCORD_CHANNEL_ID.test(channel)),
+          ),
+        };
+      } catch {
+        // Not installed, disabled, older than this read, or failing: no row is marked.
+        return { channels: {} };
+      }
     },
     async listWorkspaces({ environmentIds }) {
       const workspaces = await Promise.all(
