@@ -146,6 +146,44 @@ test("a run that changes while it is being asked about is not asked again until 
   slot.lifecycle.unmount();
 });
 
+function showWindow() {
+  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
+  try {
+    document.dispatchEvent(new Event("visibilitychange"));
+  } finally {
+    delete (document as { visibilityState?: unknown }).visibilityState;
+  }
+}
+
+test("a retry that comes while a run is being asked about asks it again once that answer comes back empty", async () => {
+  const first = deferred<{ channels: Record<string, string> }>();
+  let call = 0;
+  const { slot } = await probe(async () => (call++ === 0 ? first.promise : { channels: { thr_run1: "factory-test" } }), [run(1)]);
+  await waitFor(() => expect(asked(slot)).toHaveLength(1));
+  await act(async () => { showWindow(); });
+  expect(asked(slot)).toHaveLength(1);
+  await act(async () => { first.resolve({ channels: {} }); });
+  await waitFor(() => expect(document.querySelector("[data-probe]")?.textContent).toBe("thr_run1=factory-test"));
+  expect(asked(slot)).toHaveLength(2);
+  slot.lifecycle.unmount();
+});
+
+test("a run that changed while its batch was being asked about is asked again when that batch returns, not after the batches behind it", async () => {
+  const batches = [deferred<{ channels: Record<string, string> }>(), deferred<{ channels: Record<string, string> }>()];
+  let call = 0;
+  const more = Array.from({ length: 200 }, (_, i) => thread(`thr_more${i}`, { originPluginId: "discord-notifications", updatedAt: 1 }));
+  const many = (updatedAt: number) => [run(updatedAt), ...more];
+  const { slot, rerender } = await probe(async () => (call < 2 ? batches[call++]!.promise : { channels: { thr_run1: "factory-test" } }), many(1));
+  await waitFor(() => expect(asked(slot)).toHaveLength(1));
+  rerender(many(2));
+  await act(async () => { batches[0]!.resolve({ channels: {} }); });
+  // The second batch is still out: the changed run is asked again anyway, alone.
+  await waitFor(() => expect(document.querySelector("[data-probe]")?.textContent).toBe("thr_run1=factory-test"));
+  expect(asked(slot).at(-1)).toEqual({ threadIds: ["thr_run1"] });
+  await act(async () => { batches[1]!.resolve({ channels: {} }); });
+  slot.lifecycle.unmount();
+});
+
 test("a run with no answer is asked again when the window comes back into view, though nothing about it changed", async () => {
   let channels: Record<string, string> = {};
   const { slot } = await probe(async () => ({ channels }), [run(1)]);
@@ -153,12 +191,7 @@ test("a run with no answer is asked again when the window comes back into view, 
   await new Promise((resolve) => setTimeout(resolve, 20));
   // The Discord plugin is updated, or records the start, after the sidebar asked.
   channels = { thr_run1: "factory-test" };
-  Object.defineProperty(document, "visibilityState", { configurable: true, get: () => "visible" });
-  try {
-    await act(async () => { document.dispatchEvent(new Event("visibilitychange")); });
-  } finally {
-    delete (document as { visibilityState?: unknown }).visibilityState;
-  }
+  await act(async () => { showWindow(); });
   await waitFor(() => expect(document.querySelector("[data-probe]")?.textContent).toBe("thr_run1=factory-test"));
   expect(asked(slot)).toHaveLength(2);
   slot.lifecycle.unmount();

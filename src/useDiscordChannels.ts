@@ -15,7 +15,8 @@ const NONE: ReadonlyMap<string, string> = new Map();
  * before the plugin records the start), every five minutes, and when the window
  * comes back into view (the Discord plugin may have been updated or turned on).
  * A run already being asked about is not asked again until that answer comes
- * back. An answer never changes once given, and is kept.
+ * back; a change or a retry meanwhile asks it again then. An answer never
+ * changes once given, and is kept.
  */
 export function useDiscordChannels(threads: readonly PluginSidebarThread[]): ReadonlyMap<string, string> {
   const rpc = useRpc<typeof cursorSidebarRpcContract>();
@@ -28,10 +29,10 @@ export function useDiscordChannels(threads: readonly PluginSidebarThread[]): Rea
 
   useEffect(() => {
     mounted.current = true;
+    // Forget every version asked about, so each run with no answer is asked
+    // again: now, or, for one being asked about, as soon as that answer comes back.
     const retry = () => {
-      for (const threadId of asked.current.keys()) {
-        if (!pending.current.has(threadId)) asked.current.delete(threadId);
-      }
+      asked.current.clear();
       setRound((value) => value + 1);
     };
     const timer = window.setInterval(retry, RETRY_MS);
@@ -77,10 +78,11 @@ export function useDiscordChannels(threads: readonly PluginSidebarThread[]): Rea
           // A failed read marks nothing; the run is asked again when it changes or on the next retry.
         } finally {
           for (const threadId of batch) pending.current.delete(threadId);
+          // A run of this batch that changed, or was due a retry, while it was
+          // being asked about is asked again now, not after the batches behind it.
+          if (mounted.current) setRound((value) => value + 1);
         }
       }
-      // A run that changed while it was being asked about is asked again at its new version.
-      if (mounted.current) setRound((value) => value + 1);
     })();
   }, [rpc, threads, channels, round]);
 
