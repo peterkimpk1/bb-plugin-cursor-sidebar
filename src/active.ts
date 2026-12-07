@@ -7,10 +7,13 @@ import { isWorking } from "./activity";
 import { isActivityIndicator } from "./StatusGlyph";
 
 /**
- * Why a row is listed. `idle` is a quiet thread, listed only when a search
- * matches it; the Active view itself never shows one.
+ * Why a row is listed. `idle` is a quiet unpinned thread, listed only when a
+ * search matches it; the Active view itself never shows one.
  */
 export type ActiveKind = "pinned" | "input" | "working" | "failed" | "unread" | "idle";
+
+/** What a thread is doing, pinned or not. */
+export type ActiveStatus = Exclude<ActiveKind, "pinned">;
 
 /**
  * Display order: what you pinned, then what needs you, then what runs, then
@@ -29,13 +32,23 @@ export const ACTIVE_KIND_LABEL: Record<ActiveKind, string> = {
 };
 
 /**
- * Why a thread is in the Active view, or null when it is not. The input rule
- * is the raised-hand half of `needsYou` in bots.ts; its unread-failure half is
- * the separate "failed" kind here.
+ * Why a thread is in the Active view, or null when it is not. What you pinned
+ * always stays at the top, busy or quiet; its status glyph still says when it
+ * needs you.
  */
 export function activeKind(thread: PluginSidebarThread): ActiveKind | null {
   if (thread.isArchived) return null;
-  const kind = needsInput(thread)
+  if (thread.isPinned) return "pinned";
+  return activeStatus(thread);
+}
+
+/**
+ * What a thread is doing, whether or not it is pinned; null when it is quiet.
+ * The input rule is the raised-hand half of `needsYou` in bots.ts; its
+ * unread-failure half is the separate "failed" status here.
+ */
+export function activeStatus(thread: PluginSidebarThread): Exclude<ActiveStatus, "idle"> | null {
+  return needsInput(thread)
     ? "input"
     : isWorking(thread) || isActivityIndicator(thread.indicator)
       ? "working"
@@ -44,7 +57,6 @@ export function activeKind(thread: PluginSidebarThread): ActiveKind | null {
         : thread.isUnread
           ? "unread"
           : null;
-  return kind !== null && thread.isPinned ? "pinned" : kind;
 }
 
 /** The raised hand: a pending question or a thread waiting for input. */
@@ -70,19 +82,43 @@ export function machineKind(name: string | null | undefined): MachineKind | null
 
 export interface ActiveEntry {
   thread: PluginSidebarThread;
+  /** The heading it lists under. */
   kind: ActiveKind;
+  /** What it is doing; a pinned thread keeps its own status here. */
+  status: ActiveStatus;
+}
+
+function entryOf(thread: PluginSidebarThread, kind: ActiveKind): ActiveEntry {
+  return { thread, kind, status: activeStatus(thread) ?? "idle" };
+}
+
+/**
+ * What one kind chip shows. Pinned shows every pin and Earlier only its own
+ * rows; a status chip shows every thread with that status, its pinned ones
+ * first, so a running pin is counted under Working and listed under Pinned
+ * with only the other running pins.
+ */
+export function chipEntries(entries: readonly ActiveEntry[], kind: ActiveKind): ActiveEntry[] {
+  if (kind === "pinned" || kind === "idle") return entries.filter((entry) => entry.kind === kind);
+  return entries
+    .filter((entry) => entry.status === kind)
+    .sort((left, right) =>
+      Number(right.kind === "pinned") - Number(left.kind === "pinned") ||
+      right.thread.updatedAt - left.thread.updatedAt ||
+      left.thread.id.localeCompare(right.thread.id),
+    );
 }
 
 /**
  * The Active list: one row per thread, by kind in `ACTIVE_KINDS` order, newest
- * activity first within a kind. A pinned thread gets its own row under Pinned
- * while it is active, wherever it sits in its family.
+ * activity first within a kind. Every pinned thread gets its own row under
+ * Pinned, busy or quiet, wherever it sits in its family.
  */
 export function activeEntries(threads: readonly PluginSidebarThread[]): ActiveEntry[] {
   const entries: ActiveEntry[] = [];
   for (const thread of threads) {
     const kind = activeKind(thread);
-    if (kind !== null) entries.push({ thread, kind });
+    if (kind !== null) entries.push(entryOf(thread, kind));
   }
   return sortEntries(entries);
 }
@@ -108,7 +144,7 @@ export function searchEntries(
     if (thread.isArchived) continue;
     const haystack = wordsOf(thread).filter(Boolean).join(" \u0000 ").toLowerCase();
     if (!terms.every((term) => haystack.includes(term))) continue;
-    entries.push({ thread, kind: activeKind(thread) ?? "idle" });
+    entries.push(entryOf(thread, activeKind(thread) ?? "idle"));
   }
   const sorted = sortEntries(entries);
   const idle = sorted.filter((entry) => entry.kind === "idle");

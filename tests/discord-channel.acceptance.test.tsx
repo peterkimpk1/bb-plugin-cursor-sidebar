@@ -27,7 +27,7 @@ function mount(rpc: Partial<PluginRpcTestHandlers<typeof cursorSidebarRpcContrac
     // Updated grouping puts today's rows on screen without opening a project.
     sidebarView: () => ({ view: { ...DEFAULT_SIDEBAR_VIEW, groupBy: "updated" as const, show } }),
     setSidebarView: ({ view }: { view: unknown }) => ({ view: sidebarViewSchema.parse(view) }),
-    botsList: () => ({ available: false, reason: "not installed", bots: [], threadBindings: [], personalProjectId: null, projectOwners: [] }),
+    botsList: () => ({ available: false, reason: "not installed", bots: [], threadBindings: [] }),
     primaryHost: () => ({ hostId: "mini" }),
     listProjectIcons: () => ({ icons: [] }),
     listWorkspaces: () => ({ workspaces: [] }),

@@ -6,6 +6,8 @@ import type { BotsListResult, cursorSidebarRpcContract } from "../src/server";
 import { sidebarViewSchema } from "../src/server";
 import { DEFAULT_SIDEBAR_VIEW } from "../src/sidebar-view";
 
+const sidebarList = () => document.querySelector<HTMLElement>("[data-sidebar-list]")!;
+
 const MINUTE = 60_000;
 const HOUR = 60 * MINUTE;
 const RUNNING = { workflows: 0, backgroundAgents: 1, backgroundCommands: 0, planMode: 0, goals: 0 };
@@ -24,8 +26,8 @@ function thread(id: string, overrides: Partial<PluginSidebarThread> = {}): Plugi
 }
 
 const bots: BotsListResult = {
-  available: true, reason: null, personalProjectId: "personal", projectOwners: [],
-  bots: [{ id: "chief", name: "Chief", role: "Chief of staff" }],
+  available: true, reason: null,
+  bots: [{ id: "chief", name: "Chief" }],
   threadBindings: [{ botId: "chief", threadId: "Chief desk" }],
 };
 
@@ -34,8 +36,6 @@ function mount(app: Awaited<ReturnType<typeof loadPluginApp>>, threads: PluginSi
     sidebarView: () => ({ view: { ...DEFAULT_SIDEBAR_VIEW, groupBy: "updated" as const } }),
     setSidebarView: ({ view }) => ({ view: sidebarViewSchema.parse(view) }),
     botsList: () => bots,
-    botsAvatars: () => ({ avatars: {} }),
-    botsDeskStatus: () => ({ available: true, bots: [] }),
     primaryHost: () => ({ hostId: "mini" }),
     listProjectIcons: () => ({ icons: [] }),
     listWorkspaces: () => ({ workspaces: [] }),
@@ -57,7 +57,7 @@ function mount(app: Awaited<ReturnType<typeof loadPluginApp>>, threads: PluginSi
   });
 }
 
-const panel = () => screen.getByRole("tabpanel");
+const panel = () => sidebarList();
 const ids = (scope: ParentNode, selector = "[data-thread-row-id]") =>
   Array.from(scope.querySelectorAll(selector), (node) => node.getAttribute("data-thread-row-id"));
 
@@ -110,7 +110,7 @@ test("Find matches any thread by title, task key, parent, bot or project, groups
     thread("Old receiving", { title: "Receiving audit (NM-2813)", isArchived: true, updatedAt: now - HOUR }),
     thread("Unrelated", { title: "Clover heartbeat sync", updatedAt: now - HOUR }),
   ]);
-  fireEvent.click(await screen.findByRole("tab", { name: "Threads" }));
+  await waitFor(() => expect(document.querySelector("[data-sidebar-list]")).not.toBeNull());
   const box = screen.getByRole("searchbox", { name: "Find a thread" }) as HTMLInputElement;
 
   // "/" from outside a text field focuses it.
@@ -142,5 +142,43 @@ test("Find matches any thread by title, task key, parent, bot or project, groups
   expect(box.value).toBe("");
   await waitFor(() => expect(panel().querySelector("[data-search-view]")).toBeNull());
   expect(panel().querySelector('[data-thread-row-id="Unrelated"]')).not.toBeNull();
+  slot.lifecycle.unmount();
+});
+
+test("A status chip lists every thread with that status, its pins under their own Pinned heading", async () => {
+  const app = await loadPluginApp(() => import("../app"));
+  const now = Date.now();
+  const slot = mount(app, [
+    thread("Running pin", { isPinned: true, activity: RUNNING, indicator: "background-agent", updatedAt: now - 5 * MINUTE }),
+    thread("Quiet pin", { isPinned: true, updatedAt: now - MINUTE }),
+    thread("Unread pin", { isPinned: true, isUnread: true, indicator: "unread-success", updatedAt: now - 2 * MINUTE }),
+    thread("Worker", { activity: RUNNING, indicator: "background-agent", updatedAt: now - MINUTE }),
+    thread("Done while away", { isUnread: true, indicator: "unread-success", updatedAt: now - 3 * MINUTE }),
+  ]);
+  fireEvent.click(await screen.findByRole("button", { name: /^Active:/ }));
+  await waitFor(() => expect(panel().querySelector('[data-active-kind="pinned"]')).not.toBeNull());
+  // Unfocused, every pin sits under Pinned and each status heading holds the rest.
+  expect(ids(panel(), '[data-active-kind="pinned"] [data-thread-row-id]')).toEqual(["Quiet pin", "Unread pin", "Running pin"]);
+  expect(ids(panel(), '[data-active-kind="working"] [data-thread-row-id]')).toEqual(["Worker"]);
+  // Each chip counts what clicking it shows: a status chip takes in its pins.
+  const kindChip = (kind: string) => panel().querySelector(`[data-kind-chip="${kind}"]`) as HTMLButtonElement;
+  expect(Array.from(panel().querySelectorAll("[data-kind-chip]"), (node) => node.textContent)).toEqual(["Pinned3", "Working2", "Unread2"]);
+
+  // Working keeps its running pins under Pinned, and leaves the quiet ones out.
+  const headings = () => Array.from(panel().querySelectorAll("[data-active-kind]"), (node) => node.getAttribute("data-active-kind"));
+  fireEvent.click(kindChip("working"));
+  expect(headings()).toEqual(["pinned", "working"]);
+  expect(ids(panel(), '[data-active-kind="pinned"] [data-thread-row-id]')).toEqual(["Running pin"]);
+  expect(ids(panel(), '[data-active-kind="working"] [data-thread-row-id]')).toEqual(["Worker"]);
+  const pin = (id: string) =>
+    within(panel().querySelector(`[data-thread-row-id="${id}"]`) as HTMLElement).getByRole("button", { name: /pin/i });
+  expect(pin("Running pin").getAttribute("aria-pressed")).toBe("true");
+
+  fireEvent.click(kindChip("unread"));
+  expect(headings()).toEqual(["pinned", "unread"]);
+  expect(ids(panel())).toEqual(["Unread pin", "Done while away"]);
+  fireEvent.click(kindChip("pinned"));
+  expect(headings()).toEqual(["pinned"]);
+  expect(ids(panel())).toEqual(["Quiet pin", "Unread pin", "Running pin"]);
   slot.lifecycle.unmount();
 });

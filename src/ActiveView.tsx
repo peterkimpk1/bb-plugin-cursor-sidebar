@@ -9,6 +9,7 @@ import {
   ACTIVE_KINDS,
   ACTIVE_KIND_LABEL,
   activeContext,
+  chipEntries,
   machineKind,
   type ActiveEntry,
   type ActiveKind,
@@ -48,6 +49,32 @@ function countMachines(
   return [...counts]
     .map(([name, count]) => ({ name, kind: machineKind(name), count }))
     .sort((left, right) => right.count - left.count || left.name.localeCompare(right.name));
+}
+
+function groupOf(
+  kind: ActiveKind,
+  group: readonly ActiveEntry[],
+  machineOf: (thread: PluginSidebarThread) => string | null,
+): ActiveGroup {
+  const members = group.map(({ thread }) => thread);
+  const section: ProjectSectionData = {
+    id: `${ACTIVE_SECTION_ID}-${kind}`,
+    name: ACTIVE_KIND_LABEL[kind],
+    known: true,
+    personal: false,
+    members,
+    forest: { parent: new Map(), children: new Map() },
+    shelfById: new Map(members.map((thread) => [thread.id, "active" as const])),
+    byShelf: { active: members, settled: [] },
+    scopeIds: new Map(),
+  };
+  return {
+    kind,
+    count: members.length,
+    section,
+    inShelf: new Set(members.map((thread) => thread.id)),
+    machines: MACHINE_COUNT_KINDS.has(kind) ? countMachines(group, machineOf) : [],
+  };
 }
 
 /** Active shows only each kind's own threads, as independent rows without folding. */
@@ -96,33 +123,33 @@ export function ActiveView({
     }
     return ACTIVE_KINDS.flatMap((kind) => {
       const group = byKind.get(kind);
-      if (group === undefined) return [];
-      const members = group.map(({ thread }) => thread);
-      const section: ProjectSectionData = {
-        id: `${ACTIVE_SECTION_ID}-${kind}`,
-        name: ACTIVE_KIND_LABEL[kind],
-        known: true,
-        personal: false,
-        members,
-        forest: { parent: new Map(), children: new Map() },
-        shelfById: new Map(members.map((thread) => [thread.id, "active" as const])),
-        byShelf: { active: members, settled: [] },
-        scopeIds: new Map(),
-      };
-      return [
-        {
-          kind,
-          count: members.length,
-          section,
-          inShelf: new Set(members.map((thread) => thread.id)),
-          machines: MACHINE_COUNT_KINDS.has(kind) ? countMachines(group, machineOf) : [],
-        },
-      ];
+      return group === undefined ? [] : [groupOf(kind, group, machineOf)];
     });
   }, [entries, machineOf]);
+  // A chip lists everything it counts: a status chip takes in the pins with that status.
+  const chips = useMemo<ActiveGroup[]>(
+    () =>
+      ACTIVE_KINDS.flatMap((kind) => {
+        const group = chipEntries(entries, kind);
+        return group.length === 0 ? [] : [groupOf(kind, group, machineOf)];
+      }),
+    [entries, machineOf],
+  );
   // A focus on a kind that has emptied out lets every kind show again.
-  const kindFocus = focusedKind !== null && groups.some((group) => group.kind === focusedKind) ? focusedKind : null;
-  const shown = kindFocus === null ? groups : groups.filter((group) => group.kind === kindFocus);
+  const focusedChip = focusedKind === null ? undefined : chips.find((chip) => chip.kind === focusedKind);
+  const kindFocus = focusedChip?.kind ?? null;
+  // A status chip keeps its pins under their own Pinned heading, above the rest.
+  const shown = useMemo<ActiveGroup[]>(() => {
+    if (kindFocus === null) return groups;
+    const group = chipEntries(entries, kindFocus);
+    if (kindFocus === "pinned" || kindFocus === "idle") return [groupOf(kindFocus, group, machineOf)];
+    const pins = group.filter((entry) => entry.kind === "pinned");
+    const rest = group.filter((entry) => entry.kind !== "pinned");
+    return [
+      ...(pins.length === 0 ? [] : [groupOf("pinned", pins, machineOf)]),
+      ...(rest.length === 0 ? [] : [groupOf(kindFocus, rest, machineOf)]),
+    ];
+  }, [entries, groups, kindFocus, machineOf]);
 
   if (entries.length === 0 && query !== null) {
     return (
@@ -156,9 +183,9 @@ export function ActiveView({
     /* Each kind is its own block so a thread changing kind slides from one
        heading to the next, and an emptied heading leaves on the same curve. */
     <AnimatedList as="div" className="flex flex-col">
-      {groups.length > 1 ? (
+      {chips.length > 1 ? (
         <div role="group" aria-label="Show one kind" data-kind-chips="" className="mb-1 flex flex-wrap gap-1 px-1.5">
-          {groups.map((group) => {
+          {chips.map((group) => {
             const pressed = kindFocus === group.kind;
             const label = ACTIVE_KIND_LABEL[group.kind];
             return (

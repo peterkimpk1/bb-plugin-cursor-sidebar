@@ -1,12 +1,13 @@
-import { fireEvent, screen, waitFor, within } from "@testing-library/react";
+import { fireEvent, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
 import { loadPluginApp, renderSlot, type PluginRpcTestHandlers } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginSidebarThread, PluginThreadListProps } from "@get-bb/plugin-sdk/app";
 import type { BotsListResult, cursorSidebarRpcContract } from "../src/server";
 import { sidebarViewSchema } from "../src/server";
 import { DEFAULT_SIDEBAR_VIEW } from "../src/sidebar-view";
-import { buildBotSection } from "../src/bots";
 import { planPinWrites } from "../src/pin-scope";
+
+const sidebarList = () => document.querySelector<HTMLElement>("[data-sidebar-list]")!;
 
 const MINUTE = 60_000;
 
@@ -24,8 +25,8 @@ function thread(id: string, overrides: Partial<PluginSidebarThread> = {}): Plugi
 }
 
 const bots: BotsListResult = {
-  available: true, reason: null, personalProjectId: "personal", projectOwners: [],
-  bots: [{ id: "chief", name: "Chief", role: "Chief of staff" }],
+  available: true, reason: null,
+  bots: [{ id: "chief", name: "Chief" }],
   threadBindings: [{ botId: "chief", threadId: "Desk" }],
 };
 
@@ -34,8 +35,6 @@ function mount(app: Awaited<ReturnType<typeof loadPluginApp>>, threads: PluginSi
     sidebarView: () => ({ view: { ...DEFAULT_SIDEBAR_VIEW, groupBy: "updated" as const } }),
     setSidebarView: ({ view }) => ({ view: sidebarViewSchema.parse(view) }),
     botsList: () => bots,
-    botsAvatars: () => ({ avatars: {} }),
-    botsDeskStatus: () => ({ available: true, bots: [] }),
     primaryHost: () => ({ hostId: "mini" }),
     listProjectIcons: () => ({ icons: [] }),
     listWorkspaces: () => ({ workspaces: [] }),
@@ -76,8 +75,8 @@ const deskFamily = () => {
 test("A pinned child lifts into Pinned by itself with its sub-threads, and pins and unpins touch only the row's thread", async () => {
   const app = await loadPluginApp(() => import("../app"));
   const slot = mount(app, deskFamily());
-  fireEvent.click(await screen.findByRole("tab", { name: "Threads" }));
-  const panel = () => screen.getByRole("tabpanel");
+  await waitFor(() => expect(document.querySelector("[data-sidebar-list]")).not.toBeNull());
+  const panel = () => sidebarList();
   const pinnedBlock = () => {
     const heading = within(panel()).getByRole("button", { name: "Collapse Pinned" }).parentElement!;
     return heading.nextElementSibling as HTMLElement;
@@ -123,12 +122,4 @@ test("A pinned child lifts into Pinned by itself with its sub-threads, and pins 
 test("A pin toggle writes exactly the toggled thread", () => {
   expect(planPinWrites({ threadId: "Audit", pinned: true })).toEqual([{ threadId: "Audit", pinned: true }]);
   expect(planPinWrites({ threadId: "Audit", pinned: false })).toEqual([{ threadId: "Audit", pinned: false }]);
-});
-
-test("In a bot's list a pinned conversation sits at the top level, ahead of the unpinned ones", () => {
-  const section = buildBotSection({ id: "chief", name: "Chief" }, deskFamily());
-  expect(section.forest.parent.get("Audit")).toBeNull();
-  expect(section.forest.parent.get("Audit helper")).toBe("Audit");
-  expect(section.forest.parent.get("Sibling")).toBe("Desk");
-  expect(section.byShelf.active.map((member) => member.id)).toEqual(["Audit", "Audit helper", "Other pin", "Desk", "Sibling"]);
 });

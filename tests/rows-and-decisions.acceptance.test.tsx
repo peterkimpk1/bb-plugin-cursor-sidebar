@@ -39,7 +39,7 @@ function mount(rpc: Partial<PluginRpcTestHandlers<typeof cursorSidebarRpcContrac
     // Updated grouping puts today's rows on screen without opening a project.
     sidebarView: () => ({ view: { ...DEFAULT_SIDEBAR_VIEW, groupBy: "updated" as const } }),
     setSidebarView: ({ view }: { view: unknown }) => ({ view: sidebarViewSchema.parse(view) }),
-    botsList: () => ({ available: false, reason: "not installed", bots: [], threadBindings: [], personalProjectId: null, projectOwners: [] }),
+    botsList: () => ({ available: false, reason: "not installed", bots: [], threadBindings: [] }),
     primaryHost: () => ({ hostId: "mini" }),
     listProjectIcons: () => ({ icons: [] }),
     listWorkspaces: () => ({ workspaces: [] }),
@@ -121,7 +121,9 @@ test("the Decisions chip opens Opsdesk's queue in the sidebar and answers throug
   fireEvent.click(chip);
   expect(chip.getAttribute("aria-pressed")).toBe("true");
   const list = await screen.findByText("3 waiting · 1 approval · 1 defaulted");
-  const panel = list.closest("[role=tabpanel]") as HTMLElement;
+  const panel = list.closest("[data-sidebar-list]") as HTMLElement;
+  // The list is a region named for the inbox while it shows the inbox.
+  expect(screen.getByRole("region", { name: "Decisions" })).toBe(panel);
   expect(within(panel).getByText("Defaulted Sep 16")).toBeTruthy();
   expect(within(panel).getByRole("link", { name: "NM-916" }).getAttribute("href")).toBe("/plugins/tasks/tasks/task/NM-916");
 
@@ -185,7 +187,7 @@ test("an answer the asking thread was not told stays as a Not delivered card unt
   }, [thread("Anything")]);
 
   fireEvent.click(await screen.findByRole("button", { name: "Decisions: 1 waiting on you" }));
-  const panel = (await screen.findByText("1 waiting · 1 approval")).closest("[role=tabpanel]") as HTMLElement;
+  const panel = (await screen.findByText("1 waiting · 1 approval")).closest("[data-sidebar-list]") as HTMLElement;
   await act(async () => { fireEvent.click(within(panel).getByRole("button", { name: "Approve" })); });
 
   // The approval is recorded, but the card does not vanish: it says the thread was not told.
@@ -227,7 +229,7 @@ test("a missing or interrupted delivery from Opsdesk's list is shown, and lettin
   }, [thread("Anything")]);
 
   fireEvent.click(await screen.findByRole("button", { name: "Decisions: 3 waiting on you" }));
-  const panel = (await screen.findByText("3 not delivered")).closest("[role=tabpanel]") as HTMLElement;
+  const panel = (await screen.findByText("3 not delivered")).closest("[data-sidebar-list]") as HTMLElement;
   expect(within(panel).getByText("Your answer is recorded, but the task names no asking thread, so nobody was told.")).toBeTruthy();
   expect(within(panel).getByText(/sending it was cut off\. The thread may already have it; retrying can send it twice\./)).toBeTruthy();
   const notSent = within(panel).getByText("Your answer is recorded, but Opsdesk could not confirm the task just before sending, so nothing was sent.");
@@ -257,7 +259,7 @@ test("an answer Opsdesk could not record keeps the card and the exact typed note
   }, [thread("Anything")]);
 
   fireEvent.click(await screen.findByRole("button", { name: "Decisions: 1 waiting on you" }));
-  const panel = (await screen.findByText("1 waiting · 1 approval")).closest("[role=tabpanel]") as HTMLElement;
+  const panel = (await screen.findByText("1 waiting · 1 approval")).closest("[data-sidebar-list]") as HTMLElement;
   fireEvent.click(within(panel).getByRole("button", { name: "Decline…" }));
   const note = "Not yet:  drop the pricing line first.";
   fireEvent.change(within(panel).getByRole("textbox"), { target: { value: note } });
@@ -305,7 +307,7 @@ test("a decision answered in its own thread leaves the open list on the next pol
     }, [thread("Anything")]);
 
     fireEvent.click(await screen.findByRole("button", { name: "Decisions: 2 waiting on you" }));
-    const panel = (await screen.findByText("2 waiting")).closest("[role=tabpanel]") as HTMLElement;
+    const panel = (await screen.findByText("2 waiting")).closest("[data-sidebar-list]") as HTMLElement;
     expect(within(panel).getByText("Approve six 2026 Manassas name changes?")).toBeTruthy();
 
     // Peter answers in the asking thread; its worker records the answer and closes the task.
@@ -335,7 +337,7 @@ test("focus and a reconnect read past the shared poll, so a task closed elsewher
   let rows = [manassas, other];
   const slot = await mount({ threadRuns: noRuns, decisions: () => queueOf({ npi: rows }) }, [thread("Anything")]);
   fireEvent.click(await screen.findByRole("button", { name: "Decisions: 2 waiting on you" }));
-  const panel = (await screen.findByText("2 waiting")).closest("[role=tabpanel]") as HTMLElement;
+  const panel = (await screen.findByText("2 waiting")).closest("[data-sidebar-list]") as HTMLElement;
 
   rows = [other];
   const beforeFocus = decisionReads(slot).length;
@@ -362,7 +364,7 @@ test("a thread-side dismissal that never reached Tasks keeps the card waiting, w
     answerDecision: (input) => { writes.push(input); return { ok: true, error: null, delivery: null }; },
   }, [thread("Worker", { hasPendingInteraction: false })]);
   fireEvent.click(await screen.findByRole("button", { name: "Decisions: 1 waiting on you" }));
-  const panel = (await screen.findByText("1 waiting")).closest("[role=tabpanel]") as HTMLElement;
+  const panel = (await screen.findByText("1 waiting")).closest("[data-sidebar-list]") as HTMLElement;
   await act(async () => { window.dispatchEvent(new Event("focus")); });
   await waitFor(() => expect(decisionReads(slot).filter((read) => read.fresh).length).toBeGreaterThanOrEqual(2));
   expect(within(panel).getByText("Approve six 2026 Manassas name changes?")).toBeTruthy();
@@ -387,7 +389,7 @@ test("a stale card answered after its task closed elsewhere writes nothing and d
     },
   }, [thread("Anything")]);
   fireEvent.click(await screen.findByRole("button", { name: "Decisions: 2 waiting on you" }));
-  const panel = (await screen.findByText("2 waiting")).closest("[role=tabpanel]") as HTMLElement;
+  const panel = (await screen.findByText("2 waiting")).closest("[data-sidebar-list]") as HTMLElement;
 
   open = false; // Answered in the asking thread; the card on screen is now stale.
   const card = within(panel).getByText("Approve six 2026 Manassas name changes?").closest("li") as HTMLElement;
@@ -406,7 +408,7 @@ test("a failed refresh keeps the cards and says they are from the last read that
     decisions: () => { if (failing) throw new Error("opsdesk: request timed out"); return queueOf({ npi: [manassas] }); },
   }, [thread("Anything")]);
   fireEvent.click(await screen.findByRole("button", { name: "Decisions: 1 waiting on you" }));
-  const panel = (await screen.findByText("1 waiting")).closest("[role=tabpanel]") as HTMLElement;
+  const panel = (await screen.findByText("1 waiting")).closest("[data-sidebar-list]") as HTMLElement;
 
   failing = true;
   fireEvent.click(within(panel).getByRole("button", { name: "Refresh decisions" }));
@@ -435,7 +437,7 @@ test("closing a task in one project removes only that project's card, matched by
     },
   }, [thread("Anything")]);
   fireEvent.click(await screen.findByRole("button", { name: "Decisions: 2 waiting on you" }));
-  const panel = (await screen.findByText("2 waiting")).closest("[role=tabpanel]") as HTMLElement;
+  const panel = (await screen.findByText("2 waiting")).closest("[data-sidebar-list]") as HTMLElement;
 
   projects = { alpha: [], beta: [twin("B-1")] };
   await act(async () => { window.dispatchEvent(new Event("focus")); });
@@ -474,7 +476,7 @@ test("Already answered closes a card answered in a conversation, with or without
   }, [thread("Anything")]);
 
   fireEvent.click(await screen.findByRole("button", { name: "Decisions: 2 waiting on you" }));
-  const panel = (await screen.findByText("Which workflow toast direction?")).closest("[role=tabpanel]") as HTMLElement;
+  const panel = (await screen.findByText("Which workflow toast direction?")).closest("[data-sidebar-list]") as HTMLElement;
   const card = (title: string) => within(panel).getByText(title).closest("li") as HTMLElement;
   // Both kinds offer it, beside their own answers.
   expect(within(card("Choose the U1 path?")).getByRole("button", { name: "Already answered…" })).toBeTruthy();

@@ -84,8 +84,9 @@ so retrying one can send it twice; the card says so. **Let go** leaves it
 undelivered. These cards count toward the chip until one or the other.
 
 Decisions and Active each replace the list, so one turns the other off, and
-picking Threads or Bots returns to that tab. The queue refreshes every two
-minutes, when the window comes back into view, and when the list opens.
+turning either off returns to the thread list. A query in Find shows its
+matches in place of all three until it is cleared. The queue refreshes every
+two minutes, when the window comes back into view, and when the list opens.
 Without Opsdesk the chip is hidden.
 
 ## Mobile
@@ -119,27 +120,15 @@ The pin and archive icons stay hidden on touch. Nothing reveals them without
 hover, and the 44px targets a phone needs do not fit in a row, so a swipe or
 the actions menu does that work instead.
 
-## Bots tab
+## Bot owners
 
-A Threads | Bots switch sits at the top of the list. Threads is the view
-described above. Bots lists the bots from the
-[Bots Sidebar](https://github.com/tobi/bb-bots-sidebar) plugin, in its order.
-Each window remembers which tab it shows.
-
-| | What it does |
-| --- | --- |
-| **Bot row** | Avatar colour and initial, name and role. A spinner on the avatar while any of its conversations works |
-| **Needs you count** | Conversations of that bot waiting on your input, or with an unread failure |
-| **Click the bot** | Opens its main conversation, or the first in its order |
-| **Chevron** | Shows its conversations, newest activity first, with child threads nested. These are the Threads rows, so open, pin, archive and the actions menu work the same |
-| **+** | Starts a conversation through Bots Sidebar, so the new thread belongs to the bot |
-
-A conversation belongs to a bot when Bots Sidebar bound it to that bot, or when
-its nearest bound parent was. A bot Bots Sidebar marks retired has no row; its
-conversations stay in Threads, and Active still names it as their owner. Bots Sidebar must be installed and running. This
-plugin reads it through its own server, because a plugin's frontend can only
-call its own RPC. Without Bots Sidebar, the tab says so and the Threads tab is
-unchanged.
+In Active and in Find, a row's context line starts with the bot that owns the
+thread. A thread belongs to a bot when the
+[Bots Sidebar](https://github.com/tobi/bb-bots-sidebar) plugin bound it to that
+bot, or when its nearest bound parent was. A retired bot still owns its
+threads. This plugin reads Bots Sidebar through its own server, because a
+plugin's frontend can only call its own RPC. Without Bots Sidebar, rows name no
+bot.
 
 ## Requirements
 
@@ -157,17 +146,16 @@ bb plugin reload cursor-sidebar
 
 ```sh
 npm run typecheck          # tsc --noEmit
-npm test                   # in-process sidebar tab acceptance check
+npm test                   # in-process acceptance checks
 npm run build              # bb plugin build writes dist/
 bb plugin reload cursor-sidebar
 ```
 
-The acceptance check mounts the registered Cursor Sidebar in jsdom with the
-SDK's frontend harness. It selects Projects through the view menu, then checks
-that pins, folders, selection, row order and expansion state survive Threads /
-Bots switches. Every fixture bot must retain its character SVG (including the
-working pose) while a remount's avatar request is pending, empty or rejected.
-It uses fixture RPC replies, with no running BB instance or browser.
+The acceptance checks mount the registered Cursor Sidebar in jsdom with the
+SDK's frontend harness. One selects Projects through the view menu, then checks
+that pins, folders, selection, row order and expansion state survive the list
+remounting when Active or a search replaces it. They use fixture RPC replies,
+with no running BB instance or browser.
 
 ## License
 
