@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useLayoutEffect, useRef, useState } from "react";
 import { useRpc, type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { DISCORD_PLUGIN_ID, type cursorSidebarRpcContract } from "./server";
 
@@ -27,8 +27,16 @@ export function useDiscordChannels(threads: readonly PluginSidebarThread[]): Rea
   const pending = useRef(new Set<string>());
   const mounted = useRef(true);
 
-  useEffect(() => {
+  // The list stops asking as React removes it. A layout cleanup runs in that
+  // commit; an effect cleanup runs later, after a lookup may have come back.
+  useLayoutEffect(() => {
     mounted.current = true;
+    return () => {
+      mounted.current = false;
+    };
+  }, []);
+
+  useEffect(() => {
     // Forget every version asked about, so each run with no answer is asked
     // again: now, or, for one being asked about, as soon as that answer comes back.
     const retry = () => {
@@ -41,7 +49,6 @@ export function useDiscordChannels(threads: readonly PluginSidebarThread[]): Rea
     };
     document.addEventListener("visibilitychange", wake);
     return () => {
-      mounted.current = false;
       window.clearInterval(timer);
       document.removeEventListener("visibilitychange", wake);
     };

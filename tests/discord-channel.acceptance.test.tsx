@@ -1,5 +1,6 @@
 import { act, fireEvent, screen, waitFor } from "@testing-library/react";
 import { expect, test, vi } from "vitest";
+import { useLayoutEffect, useState } from "react";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp, renderSlot, type PluginRpcTestHandlers } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginSidebarThread, PluginThreadListProps } from "@get-bb/plugin-sdk/app";
@@ -246,4 +247,44 @@ test("a list unmounted while a batch is out asks nothing more", async () => {
   await act(async () => { first.resolve({ channels: {} }); });
   await new Promise((resolve) => setTimeout(resolve, 20));
   expect(asked(slot)).toHaveLength(1);
+});
+
+test("a lookup that comes back after the list leaves the screen, before React's effect cleanup, asks nothing more", async () => {
+  const first = deferred<{ channels: Record<string, string> }>();
+  let call = 0;
+  const more = Array.from({ length: 450 }, (_, i) => thread(`thr_more${i}`, { originPluginId: "discord-notifications", updatedAt: 1 }));
+  await loadPluginApp(() => import("../app"));
+  const { useDiscordChannels } = await import("../src/useDiscordChannels");
+  let hide = () => {};
+  function List({ threads }: ProbeProps) {
+    useDiscordChannels(threads);
+    return null;
+  }
+  // What replaces the list answers the first lookup while React commits it:
+  // the list is already off the screen, and its effect cleanup has not run.
+  function Replacement() {
+    useLayoutEffect(() => first.resolve({ channels: {} }), []);
+    return null;
+  }
+  function Host({ threads }: ProbeProps) {
+    const [shown, setShown] = useState(true);
+    hide = () => setShown(false);
+    return shown ? <List threads={threads} /> : <Replacement />;
+  }
+  const slot = renderSlot<ProbeProps, typeof cursorSidebarRpcContract>({ component: Host }, { threads: [run(1), ...more] }, {
+    rpc: { discordChannels: () => (call++ === 0 ? first.promise : Promise.resolve({ channels: {} })) } as Partial<PluginRpcTestHandlers<typeof cursorSidebarRpcContract>> as PluginRpcTestHandlers<typeof cursorSidebarRpcContract>,
+  });
+  await waitFor(() => expect(asked(slot)).toHaveLength(1));
+  // Outside act, React runs effect cleanup in a later task, as it does in the app.
+  const scope = globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean };
+  const actEnvironment = scope.IS_REACT_ACT_ENVIRONMENT;
+  scope.IS_REACT_ACT_ENVIRONMENT = false;
+  try {
+    hide();
+    await new Promise((resolve) => setTimeout(resolve, 50));
+  } finally {
+    scope.IS_REACT_ACT_ENVIRONMENT = actEnvironment;
+  }
+  expect(asked(slot)).toHaveLength(1);
+  slot.lifecycle.unmount();
 });
