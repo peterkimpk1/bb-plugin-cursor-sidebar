@@ -40,6 +40,7 @@ import type { ThreadShelf } from "./lifecycle";
 import type { DropPlacement } from "./thread-order";
 import { InlineThreadTitle } from "./InlineThreadTitle";
 import { PullRequestMark } from "./PullRequestMark";
+import { DiscordChannelMark } from "./DiscordChannelMark";
 import { RowContextMenu } from "./RowContextMenu";
 import {
   ThreadAge,
@@ -74,6 +75,8 @@ export interface TreeContext {
   onNewThread: () => void;
   rawById: ReadonlyMap<string, PluginSidebarThread>;
   workspacePaths: ReadonlyMap<string, string | null>;
+  /** The Discord channel of each run the Discord plugin started, by thread id. */
+  discordChannels?: ReadonlyMap<string, string>;
   /** The host bb runs on; a row only names its host when it differs. */
   primaryHostId: string | null;
   now: number;
@@ -830,10 +833,16 @@ export function ThreadRow({
   // Hold the line open until the model arrives, so rows do not grow under the pointer.
   const secondary = secondaryText || (ctx.view.show.model && run === undefined ? "\u00a0" : "");
   const secondaryMobile = context !== null ? secondaryText : join([model, shownWorkspace, liftedFrom]);
-  const secondaryTitle =
+  // A run started from Discord leads its second line with the Discord mark and channel.
+  const discordChannel = ctx.view.show.discord ? ctx.discordChannels?.get(thread.id) ?? null : null;
+  const discordMark = (rest: string) =>
+    discordChannel === null ? null : <DiscordChannelMark channel={discordChannel} last={rest.trim() === ""} />;
+  const secondaryTitle = join([
+    discordChannel === null ? null : `Discord #${discordChannel}`,
     context !== null
       ? join([machine?.name ?? null, secondaryText])
-      : join([model, shownWorkspace === null ? null : workspacePath ?? shownWorkspace, shownLocation, liftedFrom]);
+      : join([model, shownWorkspace === null ? null : workspacePath ?? shownWorkspace, shownLocation, liftedFrom]),
+  ]);
   // The resting slot speaks for the whole subtree, so a collapsed parent still
   // shows a running or attention-seeking descendant instead of hiding it.
   const statusThread = statusSourceForGroup(
@@ -968,7 +977,7 @@ export function ThreadRow({
             aria-label={`${title}${isActive ? ", selected" : ""}`}
             aria-current={isActive ? "true" : undefined}
             aria-expanded={hasChildren ? expanded : undefined}
-            aria-description="Swipe left to pin, swipe right to archive. Hold to open the actions menu, or use the Actions control or Shift+F10."
+            aria-description={`${discordChannel === null ? "" : `Discord #${discordChannel}. `}Swipe left to pin, swipe right to archive. Hold to open the actions menu, or use the Actions control or Shift+F10.`}
             {...splitProps}
             draggable={false}
             onPointerDown={handlePointerDown}
@@ -1111,7 +1120,7 @@ export function ThreadRow({
               thread.isUnread && "font-medium",
             )}
           />
-          {secondary ? <span className="cs-thread-info mt-px block w-full overflow-hidden whitespace-nowrap text-2xs leading-none text-sidebar-foreground/73" title={secondaryTitle} aria-label={secondaryTitle}><span className="cs-secondary-desktop">{glyph}{logo}{secondary}</span><span className="cs-secondary-mobile hidden">{glyph}{logo}{secondaryMobile}</span></span> : null}
+          {secondary || discordChannel !== null ? <span className="cs-thread-info mt-px block w-full overflow-hidden whitespace-nowrap text-2xs leading-none text-sidebar-foreground/73" title={secondaryTitle} aria-label={secondaryTitle}><span className="cs-secondary-desktop">{discordMark(secondary)}{glyph}{logo}{secondary}</span><span className="cs-secondary-mobile hidden">{discordMark(secondaryMobile)}{glyph}{logo}{secondaryMobile}</span></span> : null}
           </div>
 
           <div className="relative ml-auto flex min-w-6 shrink-0 items-center justify-end gap-1 pl-1">

@@ -406,6 +406,7 @@ export function SidebarViewMenuRoot({
                 <ToggleItem checked={view.show.model} label="Model" icon="Brain" onToggle={(next) => onUpdate({ show: { ...view.show, model: next } })} />
                 <ToggleItem checked={view.show.host} label="Machine" icon="Monitor" onToggle={(next) => onUpdate({ show: { ...view.show, host: next } })} />
                 <ToggleItem checked={view.show.pr} label="Pull request" icon="GitPullRequest" onToggle={(next) => onUpdate({ show: { ...view.show, pr: next } })} />
+                <ToggleItem checked={view.show.discord} label="Discord channel" icon="Discord" onToggle={(next) => onUpdate({ show: { ...view.show, discord: next } })} />
               </DropdownMenu.SubContent>
             </DropdownMenu.Portal>
           </Section>

@@ -61,6 +61,7 @@ export const DEFAULT_SIDEBAR_VIEW: SidebarView = {
     model: true,
     host: true,
     pr: true,
+    discord: true,
   },
 };
 
@@ -195,6 +196,7 @@ export function coerceSidebarView(value: unknown): SidebarView {
       model: showFlag("model"),
       host: showFlag("host"),
       pr: showFlag("pr"),
+      discord: showFlag("discord"),
     },
   };
 }
