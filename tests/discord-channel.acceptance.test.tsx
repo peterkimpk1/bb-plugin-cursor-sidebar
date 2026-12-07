@@ -1,5 +1,5 @@
-import { act, waitFor } from "@testing-library/react";
-import { expect, test } from "vitest";
+import { act, fireEvent, screen, waitFor } from "@testing-library/react";
+import { expect, test, vi } from "vitest";
 import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp, renderSlot, type PluginRpcTestHandlers } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginSidebarThread, PluginThreadListProps } from "@get-bb/plugin-sdk/app";
@@ -63,22 +63,43 @@ test("a run the Discord plugin started leads its second line with the Discord ma
   expect(line.closest("[data-thread-row]")?.textContent).toContain("Discord chore #factory-test");
   expect(line.getAttribute("title")).toBe("Discord #factory-test");
   expect(marks[0]!.querySelector('[data-icon="Discord"]')?.getAttribute("aria-hidden")).toBe("true");
+  // The focusable row link says where the run came from; other rows do not.
+  const link = (id: string) => document.querySelector<HTMLElement>(`a[data-sidebar-thread-id="${id}"]`)!;
+  expect(link("thr_run1").getAttribute("aria-description")).toMatch(/^Discord #factory-test\. Swipe left to pin/);
+  expect(link("thr_plain").getAttribute("aria-description")).toMatch(/^Swipe left to pin/);
   // Only the thread the Discord plugin spawned is asked about, in one read.
   const calls = slot.inspection.rpcCalls.filter(({ method }) => method === "discordChannels");
   expect(calls.map(({ input }) => input)).toEqual([{ threadIds: ["thr_run1"] }]);
   slot.lifecycle.unmount();
 });
 
-test("the Discord channel toggle in the view turns the mark off", async () => {
-  const slot = await mount(
-    { discordChannels: () => ({ channels: { thr_run1: "factory-test" } }) },
-    rows,
-    { ...DEFAULT_SIDEBAR_VIEW.show, discord: false },
-  );
-  await waitFor(() => expect(slot.inspection.rpcCalls.some(({ method }) => method === "discordChannels")).toBe(true));
+test("a saved view from before the toggle shows the mark; Show → Discord channel turns it off, and the choice is saved", async () => {
+  // A view saved before this toggle existed has no discord key.
+  const { discord: _discord, ...legacyShow } = DEFAULT_SIDEBAR_VIEW.show;
+  let saved: unknown = { ...DEFAULT_SIDEBAR_VIEW, groupBy: "updated", show: legacyShow };
+  const rpc = {
+    sidebarView: () => ({ view: saved }),
+    setSidebarView: ({ view }: { view: unknown }) => { saved = sidebarViewSchema.parse(view); return { view: saved }; },
+    discordChannels: () => ({ channels: { thr_run1: "factory-test" } }),
+  } as unknown as Partial<PluginRpcTestHandlers<typeof cursorSidebarRpcContract>>;
+  const first = await mount(rpc, rows);
+  await waitFor(() => expect(document.querySelector("[data-discord-channel]")).not.toBeNull());
+
+  fireEvent.keyDown(screen.getByRole("button", { name: "Customize sidebar view" }), { key: "ArrowDown" });
+  fireEvent.keyDown(await screen.findByRole("menuitem", { name: /^Show/ }), { key: "ArrowRight" });
+  const toggle = await screen.findByRole("menuitemcheckbox", { name: "Discord channel" });
+  expect(toggle.getAttribute("aria-checked")).toBe("true");
+  fireEvent.click(toggle);
+  await waitFor(() => expect((saved as { show: { discord?: boolean } }).show.discord).toBe(false));
+  await waitFor(() => expect(document.querySelector("[data-discord-channel]")).toBeNull());
+  first.lifecycle.unmount();
+
+  // Mounted again, the list reads the saved choice.
+  const second = await mount(rpc, rows);
+  await waitFor(() => expect(second.inspection.rpcCalls.some(({ method }) => method === "discordChannels")).toBe(true));
   await new Promise((resolve) => setTimeout(resolve, 50));
   expect(document.querySelector("[data-discord-channel]")).toBeNull();
-  slot.lifecycle.unmount();
+  second.lifecycle.unmount();
 });
 
 test("the server passes on only channel ids for the threads asked about, and marks nothing when the Discord plugin cannot answer", async () => {
@@ -195,4 +216,34 @@ test("a run with no answer is asked again when the window comes back into view, 
   await waitFor(() => expect(document.querySelector("[data-probe]")?.textContent).toBe("thr_run1=factory-test"));
   expect(asked(slot)).toHaveLength(2);
   slot.lifecycle.unmount();
+});
+
+test("a run with no answer is asked again after five minutes, with nothing else happening", async () => {
+  vi.useFakeTimers({ toFake: ["setInterval", "clearInterval"] });
+  try {
+    let channels: Record<string, string> = {};
+    const { slot } = await probe(async () => ({ channels }), [run(1)]);
+    await waitFor(() => expect(asked(slot)).toHaveLength(1));
+    channels = { thr_run1: "factory-test" };
+    await act(async () => { vi.advanceTimersByTime(4 * 60_000); });
+    expect(asked(slot)).toHaveLength(1);
+    await act(async () => { vi.advanceTimersByTime(60_000); });
+    await waitFor(() => expect(document.querySelector("[data-probe]")?.textContent).toBe("thr_run1=factory-test"));
+    expect(asked(slot)).toHaveLength(2);
+    slot.lifecycle.unmount();
+  } finally {
+    vi.useRealTimers();
+  }
+});
+
+test("a list unmounted while a batch is out asks nothing more", async () => {
+  const first = deferred<{ channels: Record<string, string> }>();
+  let call = 0;
+  const more = Array.from({ length: 450 }, (_, i) => thread(`thr_more${i}`, { originPluginId: "discord-notifications", updatedAt: 1 }));
+  const { slot } = await probe(() => (call++ === 0 ? first.promise : Promise.resolve({ channels: {} })), [run(1), ...more]);
+  await waitFor(() => expect(asked(slot)).toHaveLength(1));
+  slot.lifecycle.unmount();
+  await act(async () => { first.resolve({ channels: {} }); });
+  await new Promise((resolve) => setTimeout(resolve, 20));
+  expect(asked(slot)).toHaveLength(1);
 });

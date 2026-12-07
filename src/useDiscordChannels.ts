@@ -63,6 +63,8 @@ export function useDiscordChannels(threads: readonly PluginSidebarThread[]): Rea
     const ids = due.map((thread) => thread.id);
     void (async () => {
       for (let index = 0; index < ids.length; index += BATCH_SIZE) {
+        // An unmounted list asks nothing more; a list mounted again asks for itself.
+        if (!mounted.current) break;
         const batch = ids.slice(index, index + BATCH_SIZE);
         try {
           const result = await rpc.call("discordChannels", { threadIds: batch });
