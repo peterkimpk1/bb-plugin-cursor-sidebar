@@ -121,7 +121,10 @@ export function BotsView({
       if (!next.delete(botId)) next.add(botId);
       return next;
     });
-  const allSelected = selected.size === models.length;
+  // Only bots with a row count as selected: one that left the list, a retired
+  // bot for one, drops out of the count and the desk actions.
+  const chosen = models.map((model) => model.bot.id).filter((botId) => selected.has(botId));
+  const allSelected = chosen.length === models.length;
   const finishSelecting = () => {
     setSelecting(false);
     setSelected(new Set());
@@ -142,7 +145,7 @@ export function BotsView({
     <>
       <div className="cs-bots-toolbar flex min-h-7 items-center gap-1 pb-1 pl-3 pr-1">
         <span aria-live="polite" className="min-w-0 flex-1 truncate text-xs font-medium text-sidebar-foreground/73">
-          {selecting ? `${selected.size} selected` : ""}
+          {selecting ? `${chosen.length} selected` : ""}
         </span>
         {selecting ? (
           <button
@@ -185,10 +188,10 @@ export function BotsView({
       </AnimatedList>
       {selecting ? (
         <div role="toolbar" aria-label="Desk actions for selected bots" className="cs-bots-actionbar sticky bottom-0 z-10 mt-2 flex gap-1 rounded-lg border border-sidebar-border bg-sidebar p-1 shadow-sm">
-          <button type="button" className={barButton} disabled={selected.size === 0} onClick={() => setDeskDialog({ botIds: [...selected], switchModel: false })}>
+          <button type="button" className={barButton} disabled={chosen.length === 0} onClick={() => setDeskDialog({ botIds: chosen, switchModel: false })}>
             Replace desks
           </button>
-          <button type="button" className={barButton} disabled={selected.size === 0} onClick={() => setDeskDialog({ botIds: [...selected], switchModel: true })}>
+          <button type="button" className={barButton} disabled={chosen.length === 0} onClick={() => setDeskDialog({ botIds: chosen, switchModel: true })}>
             Switch model…
           </button>
         </div>

@@ -1,9 +1,14 @@
-import { fireEvent, screen, waitFor } from "@testing-library/react";
+import { act, fireEvent, screen, waitFor, within } from "@testing-library/react";
 import { expect, test } from "vitest";
+import { createFakePluginHost } from "@get-bb/plugin-sdk/testing";
 import { loadPluginApp, renderSlot, type PluginRpcTestHandlers } from "@get-bb/plugin-sdk/testing/app";
 import type { PluginSidebarThread, PluginThreadListProps } from "@get-bb/plugin-sdk/app";
-import { sidebarViewSchema, type BotsListResult, type cursorSidebarRpcContract } from "../src/server";
+import plugin, { sidebarViewSchema, type BotsListResult, type cursorSidebarRpcContract } from "../src/server";
 import { DEFAULT_SIDEBAR_VIEW } from "../src/sidebar-view";
+
+const HOUR = 3_600_000;
+const RUNNING = { workflows: 0, backgroundAgents: 1, backgroundCommands: 0, planMode: 0, goals: 0 };
+const RETIRED_AT = "2026-12-07T16:00:00.000Z";
 
 function thread(id: string, overrides: Partial<PluginSidebarThread> = {}): PluginSidebarThread {
   return {
@@ -13,31 +18,61 @@ function thread(id: string, overrides: Partial<PluginSidebarThread> = {}): Plugi
     activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 0, planMode: 0, goals: 0 },
     indicator: "none", indicatorLabel: null, isUnread: false, isPinned: false,
     isArchived: false, environment: null, host: null,
-    createdAt: Date.now(), updatedAt: Date.now(), lastReadAt: null, latestAttentionAt: 0,
+    createdAt: Date.now() - 6 * HOUR, updatedAt: Date.now() - 5 * HOUR, lastReadAt: null, latestAttentionAt: 0,
     ...overrides,
   };
 }
 
-const bots: BotsListResult = {
-  available: true, reason: null, personalProjectId: "personal", projectOwners: [],
-  bots: [
-    { id: "chief", name: "Chief", role: "Chief of staff", avatar: { color: "#225588" }, mainThreadId: "Chief desk", retiredAt: "2026-12-07T16:00:00.000Z" },
-    { id: "merge", name: "Merge", role: "Merge queue", avatar: { color: "#448844" }, mainThreadId: "Merge desk", retiredAt: null },
-    // A bots-sidebar from before retirement existed sends no retiredAt.
-    { id: "older", name: "Older", role: "Old record", avatar: { color: "#884422" } },
-  ],
-  threadBindings: [
-    { botId: "chief", threadId: "Chief desk" },
-    { botId: "merge", threadId: "Merge desk" },
-  ],
-};
+/**
+ * Bots Sidebar's own `bots_list` answer, as the plugin server receives it. Chief's desk sits under
+ * Merge's desk, as it does live, and Chief has a running child.
+ */
+function upstream(chiefRetiredAt: string | null) {
+  return {
+    bots: [
+      { id: "chief", name: "Chief", role: "Chief of staff", avatar: { color: "#225588" }, mainThreadId: "Chief desk", retiredAt: chiefRetiredAt, soul: "kept out" },
+      { id: "merge", name: "Merge", role: "Merge queue", avatar: { color: "#448844" }, mainThreadId: "Merge desk", retiredAt: null },
+      // A Bots Sidebar from before retirement existed sends no retiredAt.
+      { id: "older", name: "Older", role: "Old record", avatar: { color: "#884422" } },
+    ],
+    threadBindings: [
+      { botId: "merge", threadId: "Merge desk" },
+      { botId: "chief", threadId: "Chief desk" },
+    ],
+    personalProjectId: "personal",
+    projectOwners: [],
+  };
+}
 
-test("a bot Bots Sidebar retired has no row in the Bots tab, and its conversations stay in Threads", async () => {
+const threads = [
+  thread("Merge desk"),
+  thread("Chief desk", { parentThreadId: "Merge desk" }),
+  thread("Chief work", { parentThreadId: "Chief desk", activity: RUNNING, updatedAt: Date.now() - HOUR }),
+];
+
+test("the server passes retiredAt through from Bots Sidebar's bots_list, and an older Bots Sidebar reads as not retired", async () => {
+  const host = createFakePluginHost({
+    pluginId: "cursor-sidebar",
+    sdk: { plugins: { callRpc: async () => upstream(RETIRED_AT) } } as never,
+  });
+  plugin(host.bb);
+  const result = (await host.harness.callRpc("botsList", {})) as BotsListResult;
+  expect(result.bots.map((bot) => [bot.id, bot.retiredAt ?? null])).toEqual([["chief", RETIRED_AT], ["merge", null], ["older", null]]);
+  expect(result.threadBindings).toEqual(upstream(RETIRED_AT).threadBindings);
+});
+
+async function mountList(chiefRetiredAt: () => string | null) {
   const app = await loadPluginApp(() => import("../app"));
+  // The real server adapter answers botsList, over Bots Sidebar's upstream answer.
+  const host = createFakePluginHost({
+    pluginId: "cursor-sidebar",
+    sdk: { plugins: { callRpc: async () => upstream(chiefRetiredAt()) } } as never,
+  });
+  plugin(host.bb);
   const rpc = {
     sidebarView: () => ({ view: { ...DEFAULT_SIDEBAR_VIEW, groupBy: "updated" as const } }),
     setSidebarView: ({ view }) => ({ view: sidebarViewSchema.parse(view) }),
-    botsList: () => bots,
+    botsList: () => host.harness.callRpc("botsList", {}) as Promise<BotsListResult>,
     botsAvatars: () => ({ avatars: {} }),
     botsDeskStatus: () => ({ available: false, bots: [] }),
     primaryHost: () => ({ hostId: "mini" }),
@@ -47,23 +82,49 @@ test("a bot Bots Sidebar retired has no row in the Bots tab, and its conversatio
     listThreadOrders: () => ({ orders: [] }),
     threadRuns: ({ threads: asked }) => ({ runs: asked.map(({ threadId }) => ({ threadId, model: null, modelLabel: null, reasoningLevel: null, turnStartedAt: null })) }),
   } as Partial<PluginRpcTestHandlers<typeof cursorSidebarRpcContract>> as PluginRpcTestHandlers<typeof cursorSidebarRpcContract>;
-  const slot = renderSlot<PluginThreadListProps, typeof cursorSidebarRpcContract>(app.threadLists[0]!, {
+  return renderSlot<PluginThreadListProps, typeof cursorSidebarRpcContract>(app.threadLists[0]!, {
     activeThreadId: null, activeProjectId: "npi", isCompactViewport: false, searchQuery: "", onNavigate: () => {},
     Original: () => null,
   }, {
     rpc,
-    sidebarThreads: {
-      projects: [{ id: "npi", name: "NPI Manager", isPersonal: false }],
-      threads: [thread("Chief desk"), thread("Merge desk")],
-    },
+    sidebarThreads: { projects: [{ id: "npi", name: "NPI Manager", isPersonal: false }], threads },
   });
+}
 
+const botRows = () => Array.from(screen.getByRole("tabpanel", { name: "Bots" }).querySelectorAll("[data-bot-row]"), (row) => row.getAttribute("data-bot-row"));
+
+test("a retired bot has no row in the Bots tab, its work stays its own in Active, and its desk stays in Threads", async () => {
+  const slot = await mountList(() => RETIRED_AT);
   fireEvent.click(await screen.findByRole("tab", { name: "Bots" }));
-  const panel = await screen.findByRole("tabpanel", { name: "Bots" });
-  await waitFor(() => expect(panel.querySelectorAll("[data-bot-row]")).toHaveLength(2));
-  expect(Array.from(panel.querySelectorAll("[data-bot-row]"), (row) => row.getAttribute("data-bot-row"))).toEqual(["merge", "older"]);
+  await waitFor(() => expect(botRows()).toEqual(["merge", "older"]));
 
+  // Active still names Chief for Chief's running work, never Merge, whose desk is further up.
+  fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
+  const panel = screen.getByRole("tabpanel");
+  const info = () => panel.querySelector('[data-thread-row-id="Chief work"] .cs-thread-info')?.getAttribute("aria-label");
+  await waitFor(() => expect(info()).toMatch(/^Chief · /));
+
+  fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
   fireEvent.click(screen.getByRole("tab", { name: "Threads" }));
-  await waitFor(() => expect(screen.getByRole("link", { name: "Chief desk" })).toBeTruthy());
+  await waitFor(() => expect(screen.getByRole("link", { name: "Merge desk" })).toBeTruthy());
+  slot.lifecycle.unmount();
+});
+
+test("a selected bot that retires drops out of the selection and the desk actions", async () => {
+  let retiredAt: string | null = null;
+  const slot = await mountList(() => retiredAt);
+  fireEvent.click(await screen.findByRole("tab", { name: "Bots" }));
+  await waitFor(() => expect(botRows()).toEqual(["chief", "merge", "older"]));
+  fireEvent.click(screen.getByRole("button", { name: "Select" }));
+  fireEvent.click(screen.getByRole("checkbox", { name: "Select Chief" }));
+  const toolbar = () => screen.getByRole("toolbar", { name: "Desk actions for selected bots" });
+  expect(within(toolbar()).getByRole("button", { name: "Replace desks" }).hasAttribute("disabled")).toBe(false);
+
+  retiredAt = RETIRED_AT;
+  await act(async () => { window.dispatchEvent(new Event("focus")); });
+  await waitFor(() => expect(botRows()).toEqual(["merge", "older"]));
+  expect(screen.getByText("0 selected")).toBeTruthy();
+  expect(within(toolbar()).getByRole("button", { name: "Replace desks" }).hasAttribute("disabled")).toBe(true);
+  expect(within(toolbar()).getByRole("button", { name: /^Switch model/ }).hasAttribute("disabled")).toBe(true);
   slot.lifecycle.unmount();
 });
