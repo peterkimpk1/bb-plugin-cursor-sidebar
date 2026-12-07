@@ -154,7 +154,7 @@ test("Active lists every thread that matters at any depth, flat, on both tabs, a
 
 test("Active shows an empty state when nothing matters right now", async () => {
   const app = await loadPluginApp(() => import("../app"));
-  const slot = mount(app, [thread("Old and quiet"), thread("Recent idle pin", { isPinned: true, updatedAt: Date.now() }), thread("Read failure", { indicator: "unread-error" })]);
+  const slot = mount(app, [thread("Old and quiet"), thread("Recently touched", { updatedAt: Date.now() }), thread("Read failure", { indicator: "unread-error" })]);
   await waitFor(() => expect(screen.getByRole("button", { name: /^Active:/ }).getAttribute("aria-label")).toBe("Active: 0 threads"));
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
   expect(await screen.findByText("All quiet")).toBeTruthy();
@@ -178,10 +178,9 @@ test("Active keeps related workers flat without holder rows or collapse controls
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
   const panel = screen.getByRole("tabpanel");
   const ids = (kind: string) => Array.from(panel.querySelectorAll(`[data-active-kind="${kind}"] [data-thread-row-id]`), (row) => row.getAttribute("data-thread-row-id"));
-  await waitFor(() => expect(ids("pinned")).toEqual(["Pinned child"]));
+  // A quiet pin keeps its row under Pinned, next to its running pinned child.
+  await waitFor(() => expect(ids("pinned")).toEqual(["Pinned child", "Pinned parent"]));
   expect(ids("working")).toEqual(["Active unpinned child", "Child", "Parent", "Sibling"]);
-  // An idle pin has no row, even when a pinned child of it is running.
-  expect(panel.querySelector('[data-thread-row-id="Pinned parent"]')).toBeNull();
   expect(panel.querySelector('[data-thread-row-id="Desk"]')).toBeNull();
   expect(panel.querySelector('[data-thread-row-id="Quiet unpinned child"]')).toBeNull();
   expect(within(panel).queryAllByRole("button", { name: /child thread|collapse|expand/i })).toHaveLength(0);
@@ -202,16 +201,15 @@ test("Pinned gives each active pinned thread its own row, whatever its family", 
     thread("Independent pin", { activity: RUNNING, isPinned: true }),
   ]);
   const chip = () => screen.getByRole("button", { name: /^Active:/ });
-  await waitFor(() => expect(chip().getAttribute("aria-label")).toBe("Active: 5 threads"));
+  await waitFor(() => expect(chip().getAttribute("aria-label")).toBe("Active: 6 threads"));
   fireEvent.click(chip());
   const panel = screen.getByRole("tabpanel");
   const ids = (kind: string) => Array.from(panel.querySelectorAll(`[data-active-kind="${kind}"] [data-thread-row-id]`), (row) => row.getAttribute("data-thread-row-id"));
   await waitFor(() => expect(ids("pinned")).toEqual([
-    "First pinned worker", "Pinned grandchild", "Second pinned worker", "Independent pin",
+    "First pinned worker", "Idle pinned worker", "Pinned grandchild", "Second pinned worker", "Independent pin",
   ]));
   // The unpinned desk stays where its own state puts it, as one plain row.
   expect(ids("working")).toEqual(["Desk"]);
-  expect(panel.querySelector('[data-thread-row-id="Idle pinned worker"]')).toBeNull();
   expect(within(panel).queryAllByRole("button", { name: /child thread|collapse|expand/i })).toHaveLength(0);
   // Each pinned row names its own parent and keeps its own status.
   const row = (id: string) => panel.querySelector(`[data-thread-row-id="${id}"]`) as HTMLElement;
@@ -231,7 +229,7 @@ test("Pinned gives each active pinned thread its own row, whatever its family", 
   slot.lifecycle.unmount();
 });
 
-test("Active leaves idle pins out, even under a running parent", async () => {
+test("Active keeps quiet pins under Pinned, and leaves quiet unpinned threads out", async () => {
   const app = await loadPluginApp(() => import("../app"));
   const slot = mount(app, [
     thread("Running coordinator", { activity: RUNNING }),
@@ -239,13 +237,14 @@ test("Active leaves idle pins out, even under a running parent", async () => {
     thread("Idle coordinator"),
     thread("Recent idle saved child", { parentThreadId: "Idle coordinator", isPinned: true, updatedAt: Date.now() }),
   ]);
-  await waitFor(() => expect(screen.getByRole("button", { name: /^Active:/ }).getAttribute("aria-label")).toBe("Active: 1 thread"));
+  await waitFor(() => expect(screen.getByRole("button", { name: /^Active:/ }).getAttribute("aria-label")).toBe("Active: 3 threads"));
   fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
   const panel = screen.getByRole("tabpanel");
   await waitFor(() => expect(panel.querySelector('[data-active-kind="working"]')).not.toBeNull());
-  const ids = Array.from(panel.querySelectorAll('[data-thread-row-id]'), (row) => row.getAttribute("data-thread-row-id"));
-  expect(ids).toEqual(["Running coordinator"]);
-  expect(panel.querySelector('[data-active-kind="pinned"]')).toBeNull();
+  const ids = (kind: string) => Array.from(panel.querySelectorAll(`[data-active-kind="${kind}"] [data-thread-row-id]`), (row) => row.getAttribute("data-thread-row-id"));
+  expect(ids("pinned")).toEqual(["Recent idle saved child", "Idle saved child pin"]);
+  expect(ids("working")).toEqual(["Running coordinator"]);
+  expect(panel.querySelector('[data-thread-row-id="Idle coordinator"]')).toBeNull();
   slot.lifecycle.unmount();
 });
 
@@ -255,7 +254,7 @@ test("Active keeps pinned threads on top, shows the pin on every row, pins the r
   const mini = { id: "mini", name: "Peter’s Mac Mini" } as PluginSidebarThread["host"];
   const threads = [
     thread("Desk", { updatedAt: now - 9 * HOUR }),
-    // A stale idle pin is excluded from Active.
+    // A quiet pin stays under Pinned.
     thread("Pinned and quiet", { isPinned: true, updatedAt: now - 9 * HOUR }),
     // Pinned and asking: under Pinned, and still counted as needing you.
     thread("Pinned and asking", { isPinned: true, hasPendingInteraction: true, indicator: "waiting-for-input", updatedAt: now - 5 * HOUR }),
@@ -263,7 +262,7 @@ test("Active keeps pinned threads on top, shows the pin on every row, pins the r
   ];
   const slot = mount(app, threads);
   const chip = () => screen.getByRole("button", { name: /^Active:/ });
-  await waitFor(() => expect(chip().getAttribute("aria-label")).toBe("Active: 2 threads, 1 needs you"));
+  await waitFor(() => expect(chip().getAttribute("aria-label")).toBe("Active: 3 threads, 1 needs you"));
   fireEvent.click(chip());
   const panel = () => screen.getByRole("tabpanel");
   await waitFor(() =>
@@ -273,12 +272,12 @@ test("Active keeps pinned threads on top, shows the pin on every row, pins the r
   );
   const pinned = panel().querySelector('[data-active-kind="pinned"]') as HTMLElement;
   expect(Array.from(pinned.querySelectorAll("[data-thread-row-id]"), (node) => node.getAttribute("data-thread-row-id"))).toEqual([
-    "Pinned and asking",
+    "Pinned and asking", "Pinned and quiet",
   ]);
   const row = (id: string) => panel().querySelector(`[data-thread-row-id="${id}"]`) as HTMLElement;
   // The pin sits on the row at rest, pressed and filled when pinned.
   const pin = (id: string) => row(id).querySelector("[data-row-pin]") as HTMLButtonElement;
-  expect(row("Pinned and quiet")).toBeNull();
+  expect(pin("Pinned and quiet").getAttribute("aria-pressed")).toBe("true");
   expect(pin("Pinned and asking").getAttribute("aria-pressed")).toBe("true");
   expect(pin("Pinned and asking").querySelector(".cs-pin-filled")).not.toBeNull();
   expect(pin("Child worker").getAttribute("aria-pressed")).toBe("false");
