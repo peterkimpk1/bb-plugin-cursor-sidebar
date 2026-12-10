@@ -125,8 +125,10 @@ the actions menu does that work instead.
 In Active and in Find, a row's context line starts with the bot that owns the
 thread. A thread belongs to a bot when the
 [Bots Sidebar](https://github.com/tobi/bb-bots-sidebar) plugin bound it to that
-bot, or when its nearest bound parent was. A retired bot still owns its
-threads. This plugin reads Bots Sidebar through its own server, because a
+bot, or when its nearest bound parent was. A fork follows the bot Bots Sidebar
+resolves for it, because BB's thread list does not say which thread a fork came
+from. A Bots Sidebar version that does not send resolved owners leaves forks
+with their parent's bot. A retired bot still owns its threads. This plugin reads Bots Sidebar through its own server, because a
 plugin's frontend can only call its own RPC. Without Bots Sidebar, rows name no
 bot.
 

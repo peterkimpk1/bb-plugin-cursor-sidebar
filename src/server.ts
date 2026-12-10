@@ -115,7 +115,8 @@ export type {
  * Active and Find name a thread's owning bot, read from the separate
  * `bots-sidebar` plugin. A plugin's app can only call its own RPC, so this
  * server forwards bots-sidebar's `bots_list` through `bb.sdk.plugins.callRpc`
- * and keeps only each bot's id and name and the thread bindings.
+ * and keeps only each bot's id and name, the thread bindings, and each
+ * conversation's resolved owner.
  */
 export const BOTS_PLUGIN_ID = "bots-sidebar";
 
@@ -142,6 +143,12 @@ const botBindingSchema = z.object({ threadId: z.string().min(1), botId: z.string
 const botsListUpstreamSchema = z.object({
   bots: z.array(botSchema),
   threadBindings: z.array(botBindingSchema),
+  /**
+   * Each live conversation's owner as bots-sidebar resolves it: binding, else
+   * parent, then fork source. BB's sidebar feed has no fork source, so forks
+   * need this. Older bots-sidebar versions do not send it.
+   */
+  threadOwners: z.array(botBindingSchema).optional(),
 });
 
 export const botsListOutputSchema = z.object({
@@ -150,6 +157,8 @@ export const botsListOutputSchema = z.object({
   reason: z.string().nullable(),
   bots: z.array(botSchema),
   threadBindings: z.array(botBindingSchema),
+  /** Null when bots-sidebar sent no resolved owners; rows then follow parent links only. */
+  threadOwners: z.array(botBindingSchema).nullable(),
 });
 export type BotsListResult = z.infer<typeof botsListOutputSchema>;
 
@@ -457,6 +466,7 @@ export default function plugin(bb: BbPluginApi) {
           reason: null,
           bots: upstream.bots,
           threadBindings: upstream.threadBindings,
+          threadOwners: upstream.threadOwners ?? null,
         };
       } catch (cause) {
         // Not installed, disabled, or failing: rows name no bot.
@@ -465,6 +475,7 @@ export default function plugin(bb: BbPluginApi) {
           reason: cause instanceof Error ? cause.message : String(cause),
           bots: [],
           threadBindings: [],
+          threadOwners: null,
         };
       }
     },
