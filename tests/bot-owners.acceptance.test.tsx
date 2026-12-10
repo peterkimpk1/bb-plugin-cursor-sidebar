@@ -65,6 +65,7 @@ test("Active and Find name each thread's nearest bound bot, read through the ser
     available: true, reason: null,
     bots: [{ id: "merge", name: "Merge" }, { id: "chief", name: "Chief" }],
     threadBindings: upstream.threadBindings,
+    threadOwners: null,
   });
 
   const app = await loadPluginApp(() => import("../app"));
@@ -108,5 +109,97 @@ test("Active and Find name each thread's nearest bound bot, read through the ser
   fireEvent.change(screen.getByRole("searchbox", { name: "Find a thread" }), { target: { value: "chief" } });
   const found = () => Array.from(list().querySelectorAll("[data-search-view] [data-thread-row-id]"), (row) => row.getAttribute("data-thread-row-id")).sort();
   await waitFor(() => expect(found()).toEqual(["Audit run", "Desk B"]));
+  slot.lifecycle.unmount();
+});
+
+/**
+ * The NM-3651 shape: Fork is an unbound fork of Merge's desk, nested under Y child, an unbound
+ * child of Yard's desk. Bots Sidebar names Fork as Merge's through its fork source, which BB's
+ * sidebar feed does not carry.
+ */
+const forkUpstream = {
+  ...upstream,
+  bots: [...upstream.bots, { id: "yard", name: "Yard", role: "Yard keeper", mainThreadId: "Y desk", retiredAt: null }],
+  threadBindings: [...upstream.threadBindings, { botId: "yard", threadId: "Y desk" }],
+  threadOwners: [
+    { threadId: "Desk A", botId: "merge" },
+    { threadId: "Desk B", botId: "chief" },
+    { threadId: "Y desk", botId: "yard" },
+    { threadId: "Y child", botId: "yard" },
+    { threadId: "Fork", botId: "merge" },
+    { threadId: "Fork child", botId: "merge" },
+  ],
+};
+
+async function mountFork(answer: Record<string, unknown>) {
+  const bridgeFor = async ({ pluginId, method, outputSchema }: { pluginId: string; method: string; input: unknown; outputSchema: { parse(value: unknown): unknown } }) => {
+    if (pluginId !== "bots-sidebar" || method !== "bots_list") throw new Error(`No RPC ${pluginId}.${method}`);
+    return outputSchema.parse(structuredClone(answer));
+  };
+  const host = createFakePluginHost({ pluginId: "cursor-sidebar", sdk: { plugins: { callRpc: bridgeFor } } as never });
+  plugin(host.bb);
+  const app = await loadPluginApp(() => import("../app"));
+  const rpc = {
+    sidebarView: () => ({ view: { ...DEFAULT_SIDEBAR_VIEW, groupBy: "updated" as const } }),
+    setSidebarView: ({ view }) => ({ view: sidebarViewSchema.parse(view) }),
+    botsList: () => host.harness.callRpc("botsList", {}) as Promise<BotsListResult>,
+    primaryHost: () => ({ hostId: "mini" }),
+    listProjectIcons: () => ({ icons: [] }),
+    listWorkspaces: () => ({ workspaces: [] }),
+    listThreadSections: () => ({ sections: [] }),
+    listThreadOrders: () => ({ orders: [] }),
+  } satisfies Partial<PluginRpcTestHandlers<typeof cursorSidebarRpcContract>>;
+  const slot = renderSlot<PluginThreadListProps, Pick<typeof cursorSidebarRpcContract, keyof typeof rpc>>(app.threadLists[0]!, {
+    activeThreadId: null, activeProjectId: "npi", isCompactViewport: false, searchQuery: "", onNavigate: () => {},
+    Original: () => null,
+  }, {
+    rpc,
+    sidebarThreads: {
+      projects: [{ id: "npi", name: "NPI Manager", isPersonal: false }],
+      threads: [
+        thread("Desk A"),
+        thread("Desk B", { parentThreadId: "Desk A" }),
+        thread("Y desk"),
+        thread("Y child", { parentThreadId: "Y desk" }),
+        thread("Fork", { parentThreadId: "Y child", originKind: "fork", activity: RUNNING, updatedAt: Date.now() - HOUR }),
+        thread("Fork child", { parentThreadId: "Fork", activity: RUNNING, updatedAt: Date.now() - HOUR }),
+        thread("Yard step", { parentThreadId: "Y child", activity: RUNNING, updatedAt: Date.now() - HOUR }),
+      ],
+    },
+  });
+  const list = () => document.querySelector<HTMLElement>("[data-sidebar-list]")!;
+  const info = (id: string) => list().querySelector(`[data-thread-row-id="${id}"] .cs-thread-info`)?.getAttribute("aria-label") ?? null;
+  const found = () => Array.from(list().querySelectorAll("[data-search-view] [data-thread-row-id]"), (row) => row.getAttribute("data-thread-row-id")).sort();
+  return { host, slot, info, found };
+}
+
+test("Active and Find give an unbound fork of Merge's desk under an unbound child of Yard's desk to Merge, as Bots Sidebar does", async () => {
+  const { host, slot, info, found } = await mountFork(forkUpstream);
+  // The server passes on Bots Sidebar's resolved owners.
+  expect(((await host.harness.callRpc("botsList", {})) as BotsListResult).threadOwners).toEqual(forkUpstream.threadOwners);
+
+  fireEvent.click(await screen.findByRole("button", { name: /^Active:/ }));
+  await waitFor(() => expect(info("Fork")).toBe("Merge · NPI Manager · ↳ Y child"));
+  // A child of the fork inherits Merge through it; Yard keeps its own child's work.
+  expect(info("Fork child")).toBe("Merge · NPI Manager · ↳ Fork");
+  expect(info("Yard step")).toBe("Yard · NPI Manager · ↳ Y child");
+
+  fireEvent.click(screen.getByRole("button", { name: /^Active:/ }));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Find a thread" }), { target: { value: "merge" } });
+  await waitFor(() => expect(found()).toEqual(["Desk A", "Fork", "Fork child"]));
+  fireEvent.change(screen.getByRole("searchbox", { name: "Find a thread" }), { target: { value: "yard" } });
+  await waitFor(() => expect(found()).toEqual(["Y child", "Y desk", "Yard step"]));
+  slot.lifecycle.unmount();
+});
+
+test("an older Bots Sidebar without resolved owners still names bots through parent links", async () => {
+  const { threadOwners: _omitted, ...older } = forkUpstream;
+  const { host, slot, info } = await mountFork(older);
+  expect(((await host.harness.callRpc("botsList", {})) as BotsListResult).threadOwners).toBeNull();
+
+  fireEvent.click(await screen.findByRole("button", { name: /^Active:/ }));
+  await waitFor(() => expect(info("Yard step")).toBe("Yard · NPI Manager · ↳ Y child"));
+  expect(info("Fork")).toBe("Yard · NPI Manager · ↳ Y child");
+  expect(info("Fork child")).toBe("Yard · NPI Manager · ↳ Fork");
   slot.lifecycle.unmount();
 });
