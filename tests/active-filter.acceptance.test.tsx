@@ -31,6 +31,7 @@ const bots: BotsListResult = {
   available: true, reason: null,
   bots: [{ id: "builder", name: "Builder" }],
   threadBindings: [{ botId: "builder", threadId: "Builder desk" }],
+  threadOwners: null,
 };
 
 function rpcFor() {

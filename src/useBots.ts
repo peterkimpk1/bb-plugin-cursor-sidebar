@@ -33,7 +33,7 @@ export function useBots(threadKey: string): BotsState {
         setState({ status: "unavailable", reason: result.reason });
         return;
       }
-      setState({ status: "ready", bots: result.bots, threadBindings: result.threadBindings });
+      setState({ status: "ready", bots: result.bots, threadBindings: result.threadBindings, threadOwners: result.threadOwners });
     } catch (cause) {
       if (mine !== generation.current) return;
       // Our own server failed; keep the last good list rather than blanking it.

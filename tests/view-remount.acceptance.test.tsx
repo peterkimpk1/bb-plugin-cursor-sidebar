@@ -25,6 +25,7 @@ const bots: BotsListResult = {
   available: true, reason: null,
   bots: [{ id: "builder", name: "Builder" }],
   threadBindings: [{ botId: "builder", threadId: "Building the plugin" }],
+  threadOwners: null,
 };
 
 async function mount(initialView: SidebarView) {

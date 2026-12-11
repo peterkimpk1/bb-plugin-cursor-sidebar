@@ -942,10 +942,12 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
   );
 
   // Active and Find name each thread's owning bot. Bots come from the
-  // bots-sidebar plugin, joined to this feed through its thread bindings.
+  // bots-sidebar plugin, joined to this feed through its thread bindings and
+  // its resolved owners.
   const visibleKey = useMemo(() => visible.map((thread) => thread.id).join(","), [visible]);
   const bots = useBots(visibleKey);
   const botBindings = bots.status === "ready" ? bots.threadBindings : null;
+  const botThreadOwners = bots.status === "ready" ? bots.threadOwners : null;
   // Flat lists (Active, Find) reuse the thread row, but have no manual order
   // or folders to drop into, so a drag there would have nowhere to commit.
   const flatCtx = useMemo<TreeContext>(
@@ -985,7 +987,10 @@ export function CursorSidebar({ activeThreadId, onNavigate }: PluginThreadListPr
   );
   const active = useMemo(() => activeEntries(visible), [visible]);
   const activeNeedsYou = useMemo(() => active.filter((entry) => needsInput(entry.thread)).length, [active]);
-  const ownerByThread = useMemo(() => threadOwners(visible, botBindings ?? []), [botBindings, visible]);
+  const ownerByThread = useMemo(
+    () => threadOwners(visible, botBindings ?? [], botThreadOwners),
+    [botBindings, botThreadOwners, visible],
+  );
   const botNameById = useMemo(
     () => new Map(bots.status === "ready" ? bots.bots.map((bot) => [bot.id, bot.name]) : []),
     [bots],

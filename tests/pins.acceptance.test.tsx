@@ -28,6 +28,7 @@ const bots: BotsListResult = {
   available: true, reason: null,
   bots: [{ id: "chief", name: "Chief" }],
   threadBindings: [{ botId: "chief", threadId: "Desk" }],
+  threadOwners: null,
 };
 
 function mount(app: Awaited<ReturnType<typeof loadPluginApp>>, threads: PluginSidebarThread[]) {
