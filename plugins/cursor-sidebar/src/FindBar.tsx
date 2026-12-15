@@ -9,7 +9,9 @@ function typingIn(target: EventTarget | null): boolean {
 }
 
 /**
- * The row above the list: Find, then whatever sits beside it (the Inbox). While
+ * The row above the list: Find, then whatever sits beside it (the Inbox). It
+ * sits on the rows' grid: its icon on their icon column, its text on their
+ * text column, and the Inbox's mark on their trailing edge. While
  * Find holds a query, the list below shows the matches instead of its own
  * list. "/" focuses it from anywhere outside a text field, and Escape clears it.
  */
@@ -36,12 +38,12 @@ export function FindBar({
   }, []);
 
   return (
-    <div className="cs-find-bar flex items-center gap-1 px-1.5 pb-1 pt-1.5" data-find-bar="">
+    <div className="cs-row-inset flex items-center gap-1 pb-1 pt-1" data-find-bar="">
       <div className="relative min-w-0 flex-1">
         <Icon
           name="Search"
           aria-hidden="true"
-          className="pointer-events-none absolute left-2 top-1/2 size-3.5 -translate-y-1/2 text-[color:var(--bbs-text-secondary)]"
+          className="cs-find-icon pointer-events-none absolute top-1/2 -translate-y-1/2 text-[color:var(--bbs-text-secondary)]"
         />
         <input
           ref={input}
@@ -61,7 +63,7 @@ export function FindBar({
           spellCheck={false}
           autoComplete="off"
           className={cn(
-            "block h-7 w-full min-w-0 rounded-md border border-sidebar-border bg-transparent pl-7 text-xs text-sidebar-foreground",
+            "cs-find-input block h-7 w-full min-w-0 rounded-md border border-sidebar-border bg-transparent text-sm text-sidebar-foreground",
             "placeholder:text-[color:var(--bbs-text-secondary)] focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring",
             "[&::-webkit-search-cancel-button]:hidden max-md:h-9 pointer-coarse:h-9",
             "pr-7",
@@ -119,14 +121,14 @@ export function InboxToggle({
       onClick={() => onChange(!on)}
       data-inbox-toggle=""
       className={cn(
-        "flex h-7 shrink-0 items-center gap-1 rounded-md px-1.5 text-xs font-medium transition-colors duration-150 ease-out motion-reduce:transition-none max-md:h-9 pointer-coarse:h-9",
+        "cs-inbox-toggle flex h-7 shrink-0 items-center gap-1 rounded-md text-xs font-medium transition-colors duration-150 ease-out motion-reduce:transition-none max-md:h-9 pointer-coarse:h-9",
         "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring",
         on
           ? "bg-sidebar-accent text-sidebar-foreground"
           : "text-[color:var(--bbs-text-secondary)] hover:bg-sidebar-accent/60 hover:text-sidebar-foreground/90",
       )}
     >
-      <Icon name="Inbox" aria-hidden="true" className="size-3.5" />
+      <Icon name="Inbox" aria-hidden="true" className="cs-nav-icon" />
       {count > 0 ? (
         <span aria-hidden="true" className={cn("cs-needs-you-count", overdue > 0 && "cs-failed-count")}>
           {count}

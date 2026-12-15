@@ -8,78 +8,35 @@ import {
 import { cn } from "@/lib/utils";
 import { NavigationNotice } from "./NavigationNotice";
 
-/** Same gap BB uses between its own header controls (--bb-chrome-control-gap). */
-const CONTROL_GAP = 4;
-
-const CONTROL_CLASS =
-  "cs-nav-control inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
-
 const MENU_ITEM =
   "flex min-h-7 w-full cursor-pointer select-none items-center gap-2 rounded px-2 py-1 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground disabled:pointer-events-none disabled:opacity-50";
 
-/** Compact replaces the navigation list entirely; the header draws its controls. */
+/** Compact draws no navigation rows; its destinations sit in the Plugins footer menu. */
 export function CompactNavigation() {
   return <NavigationNotice layout="Compact" />;
 }
 
 /**
- * Search on the left of the header row. BB's own sidebar
- * toggle sits in its fixed overlay to the left of this slot and BB's own
- * back/forward buttons sit to the right of it, so neither is drawn here.
+ * The header row draws nothing of its own. BB's sidebar toggle and its
+ * back/forward buttons sit in their fixed overlay, and Find, above this
+ * plugin's thread list, is the sidebar's search; a header search beside it
+ * would be a second one. BB's thread search, which also reaches archived
+ * threads and works beside any thread list, sits in the Plugins menu below.
  */
-export function CompactNavigationHeader({
-  width,
-  controlSize,
-}: ExperimentalSidebarHeaderProps) {
-  const state = useSidebarNavigation();
-
-  const searchItem = state.items.find(
-    (item) => item.action.kind === "search-threads",
-  );
-
-  const fitsControls = (count: number) =>
-    width >= count * controlSize + (count - 1) * CONTROL_GAP;
-
-  const showSearch = searchItem !== undefined && fitsControls(1);
-
-  const activate = (id: string | undefined) => {
-    if (id !== undefined) state.actions.activate(id, { target: "current" });
-  };
-
-  return (
-    <div className="flex w-full min-w-0 items-center gap-1">
-      {showSearch ? (
-        <button
-          type="button"
-          aria-label={searchItem.label}
-          title={searchItem.label}
-          aria-keyshortcuts={searchItem.shortcut?.ariaKeyShortcuts}
-          disabled={searchItem.isDisabled}
-          className={CONTROL_CLASS}
-          style={{ width: controlSize, height: controlSize }}
-          onClick={() => activate(searchItem.id)}
-        >
-          <Icon name="Search" className="size-3.5" aria-hidden="true" />
-        </button>
-      ) : null}
-    </div>
-  );
+export function CompactNavigationHeader(_props: ExperimentalSidebarHeaderProps) {
+  return <div className="flex w-full min-w-0 items-center gap-1" />;
 }
 
 /**
- * The footer "Plugins" disclosure: every navigation destination the header
- * does not draw, plus Back to threads and Customize.
+ * The footer "Plugins" disclosure: every navigation destination but New
+ * thread, Search included, plus Back to threads and Customize.
  */
 export function CompactNavigationFooter({
   dismiss,
 }: ExperimentalSidebarFooterDisclosureProps) {
   const state = useSidebarNavigation();
 
-  const menuItems = state.items.filter(
-    (item) =>
-      item.action.kind !== "new-thread" &&
-      item.action.kind !== "search-threads",
-  );
+  const menuItems = state.items.filter((item) => item.action.kind !== "new-thread");
 
   return (
     <div className="flex flex-col p-1">

@@ -68,6 +68,46 @@ html.dark {
   width: var(--cs-icon);
   height: var(--cs-icon);
 }
+/* A row's model, tinted by who makes it; each holds 4.5:1 on its theme's rows, hovered and selected too. */
+:root {
+  --cs-model-claude: #a84d2a;
+  --cs-model-gemini: #2f62c9;
+  --cs-model-gpt: #0c745a;
+}
+html.dark {
+  --cs-model-claude: #eba287;
+  --cs-model-gemini: #8fb0f7;
+  --cs-model-gpt: #5ccfa6;
+}
+.cs-model {
+  font-weight: 500;
+}
+.cs-model--claude {
+  color: var(--cs-model-claude);
+}
+.cs-model--gemini {
+  color: var(--cs-model-gemini);
+}
+.cs-model--gpt {
+  color: var(--cs-model-gpt);
+}
+.cs-model-level {
+  font-weight: 400;
+  color: var(--bbs-text-secondary);
+}
+/* Find sits on the rows' grid; the input's 1px border is inside its box. */
+.cs-find-icon {
+  left: var(--cs-row-gutter-l);
+  width: var(--cs-icon);
+  height: var(--cs-icon);
+}
+.cs-find-input {
+  padding-left: calc(var(--cs-text-x) - 1px);
+}
+.cs-inbox-toggle {
+  padding-left: var(--cs-row-pad-r);
+  padding-right: var(--cs-row-gutter-r);
+}
 [data-cursor-sidebar-root] .cs-nest-line {
   left: var(--cs-text-x);
 }
@@ -281,12 +321,10 @@ html.dark {
 }
 
 [data-cursor-sidebar-root] .cs-icon-btn,
-[data-cursor-sidebar-root] .cs-nav-control,
 [data-cursor-sidebar-root] .cs-new-project {
   color: var(--bbs-text-tertiary);
 }
 [data-cursor-sidebar-root] .cs-icon-btn:is(:hover, :focus-visible, [data-state="open"]),
-[data-cursor-sidebar-root] .cs-nav-control:is(:hover, :focus-visible),
 [data-cursor-sidebar-root] .cs-new-project:is(:hover, :focus-visible) {
   color: var(--bbs-text-primary);
 }

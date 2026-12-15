@@ -35,7 +35,7 @@ export default definePluginApp((app) => {
     id: "compact",
     title: "Compact",
     description:
-      "Search and New thread in the header, back/forward on the right, other destinations behind a Plugins footer button; no navigation rows.",
+      "Back/forward in the header, every destination but New thread, Search included, behind a Plugins footer button; no navigation rows.",
     placement: "list",
     component: CompactNavigation,
     headerComponent: CompactNavigationHeader,
