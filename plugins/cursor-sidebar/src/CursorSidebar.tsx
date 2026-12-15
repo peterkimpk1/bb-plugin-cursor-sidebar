@@ -146,7 +146,7 @@ import { useDecisions } from "./useDecisions";
 import { useDiscordChannels } from "./useDiscordChannels";
 import { DISCORD_PLUGIN_ID } from "./owner-plugins";
 import { useTaskSearch } from "./useTaskSearch";
-import { useWindowFlag } from "./window-flag";
+import { publishWaiting, setFindQuery, toggleInbox, useFindChrome, useFindChromeMount } from "./find-chrome";
 import { waitingCounts, waitingItems } from "./waiting";
 
 
@@ -1276,7 +1276,11 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   );
 
   // Find: threads matched on the words a row shows, and BB Tasks by key, code or title.
-  const [query, setQuery] = useState("");
+  // Find and the Inbox toggle sit in the header row when this plugin draws it,
+  // so their state lives in a window-wide store both read.
+  useFindChromeMount("lists");
+  const chrome = useFindChrome();
+  const { query, inboxOn } = chrome;
   const searching = query.trim().length > 0;
   const foundThreads = useMemo(
     () =>
@@ -1301,13 +1305,13 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   const foundTasks = useTaskSearch(query);
 
   // The Inbox: what waits on you, by the action it needs.
-  const [inboxOn, setInboxOn] = useWindowFlag("bb-plugin-cursor-sidebar:inbox:v1");
   const decisions = useDecisions(inboxOn);
   const waiting = useMemo(
     () => waitingItems(visible, decisions.state.status === "ready" ? decisions.state.projects : []),
     [decisions.state, visible],
   );
   const waitingTally = useMemo(() => waitingCounts(waiting), [waiting]);
+  useEffect(() => publishWaiting(waitingTally.all, waitingTally.overdue), [waitingTally.all, waitingTally.overdue]);
   const openThread = useCallback(
     (threadId: string) => {
       actions.open(threadId);
@@ -1677,17 +1681,16 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
         iconFor={projectIcons.iconFor}
       />
       <SidebarViewSyncNotice sync={sidebarView.sync} onRetry={sidebarView.retry} />
-      <FindBar query={query} onChange={setQuery}>
-        <InboxToggle
-          on={inboxOn && !searching}
-          onChange={(on) => {
-            setInboxOn(on);
-            if (on) setQuery("");
-          }}
-          count={waitingTally.all}
-          overdue={waitingTally.overdue}
-        />
-      </FindBar>
+      {chrome.headers === 0 ? (
+        <FindBar placement="list" query={query} onChange={setFindQuery}>
+          <InboxToggle
+            on={inboxOn && !searching}
+            onChange={toggleInbox}
+            count={waitingTally.all}
+            overdue={waitingTally.overdue}
+          />
+        </FindBar>
+      ) : null}
       {creatingProject ? (
         <NewProjectDialog
           repos={nativeProjects.filter((project) => !project.isPersonal).map((project) => ({ id: project.id, name: project.name }))}
