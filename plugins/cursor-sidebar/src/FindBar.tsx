@@ -9,13 +9,12 @@ function typingIn(target: EventTarget | null): boolean {
 }
 
 /**
- * Find, then whatever sits beside it (the Inbox, when no header holds it).
- * It sits on the rows' grid above the list: its icon on their icon column, its
- * text on their text column, and the Inbox's mark on their trailing edge. It
- * stays out of the header row, which bb insets past its sidebar toggle, so it
- * could not line up with the rows there. While Find holds a query, the list
- * below shows the matches instead of its own list. "/" focuses it from
- * anywhere outside a text field, and Escape clears it.
+ * Find, then whatever sits beside it (the Inbox). It sits on the rows' grid,
+ * above the list or in a header row bb gives over whole: its icon on their icon
+ * column, its text on their text column, and the Inbox's mark on their
+ * trailing edge. While Find holds a query, the list below shows the matches
+ * instead of its own list. "/" focuses it from anywhere outside a text field,
+ * and Escape clears it.
  */
 export function FindBar({
   query,

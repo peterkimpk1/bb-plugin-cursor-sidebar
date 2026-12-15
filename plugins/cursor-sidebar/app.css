@@ -108,13 +108,14 @@ html.dark {
   padding-left: var(--cs-row-pad-r);
   padding-right: var(--cs-row-gutter-r);
 }
-/* In the header row the Inbox sits beside bb's back/forward at their size.
-   That row tints every button; pressed, the Inbox keeps the full text colour. */
+/* In the browser's header row the Inbox sits beside bb's back/forward at their
+   size. That row tints every button; pressed, the Inbox keeps the full text
+   colour wherever it sits in the row. */
 .cs-inbox-toggle--header {
   padding-left: var(--cs-row-pad-r);
   padding-right: var(--cs-row-pad-r);
 }
-.cs-inbox-toggle--header[aria-pressed="true"] {
+[data-testid="app-sidebar-top-reserve-row"] [data-inbox-toggle][aria-pressed="true"] {
   color: var(--bbs-text-primary);
 }
 [data-cursor-sidebar-root] .cs-nest-line {
@@ -819,6 +820,16 @@ html.dark {
 }
 :where(:root[data-cursor-sidebar-active]) [data-testid="app-sidebar-top-reserve-row"] > :last-child {
   gap: var(--cs-chrome-gap);
+}
+/* On the desktop app bb draws its toggle and back/forward in the title bar and
+   the header slot fills the row alone: the row drops its inset, so Find there
+   sits on the rows' grid like the list below. */
+:where(:root[data-cursor-sidebar-active]) [data-testid="app-sidebar-top-reserve-row"]:has(> [data-sidebar-header-slot]) {
+  padding-left: 0;
+  padding-right: 0;
+}
+:where(:root[data-cursor-sidebar-active]) [data-testid="app-sidebar-top-reserve-row"] > [data-sidebar-header-slot] {
+  padding-left: 0;
 }
 :where(:root[data-cursor-sidebar-active]) [data-testid="app-sidebar-body"] > [data-sidebar="footer"] {
   padding-left: calc(var(--cs-chrome-inset) + var(--cs-left-extra));

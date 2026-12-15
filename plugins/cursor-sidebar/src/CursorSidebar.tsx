@@ -1292,8 +1292,8 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   );
 
   // Find: threads matched on the words a row shows, and BB Tasks by key, code or title.
-  // Find and the Inbox toggle sit in the header row when this plugin draws it,
-  // so their state lives in a window-wide store both read.
+  // Find and the Inbox toggle can sit in the header row this plugin draws, so
+  // their state lives in a window-wide store both read.
   useFindChromeMount("lists");
   const chrome = useFindChrome();
   const { query, inboxOn } = chrome;
@@ -1697,16 +1697,18 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
         iconFor={projectIcons.iconFor}
       />
       <SidebarViewSyncNotice sync={sidebarView.sync} onRetry={sidebarView.retry} />
-      <FindBar query={query} onChange={setFindQuery}>
-        {chrome.headers === 0 ? (
-          <InboxToggle
-            on={inboxOn && !searching}
-            onChange={toggleInbox}
-            count={waitingTally.all}
-            overdue={waitingTally.overdue}
-          />
-        ) : null}
-      </FindBar>
+      {chrome.findHeaders === 0 ? (
+        <FindBar query={query} onChange={setFindQuery}>
+          {chrome.headers === 0 ? (
+            <InboxToggle
+              on={inboxOn && !searching}
+              onChange={toggleInbox}
+              count={waitingTally.all}
+              overdue={waitingTally.overdue}
+            />
+          ) : null}
+        </FindBar>
+      ) : null}
       {creatingProject ? (
         <NewProjectDialog
           repos={nativeProjects.filter((project) => !project.isPersonal).map((project) => ({ id: project.id, name: project.name }))}

@@ -5,9 +5,10 @@ import {
   type ExperimentalSidebarFooterDisclosureProps,
   type ExperimentalSidebarHeaderProps,
 } from "@get-bb/plugin-sdk/app";
+import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { cn } from "@/lib/utils";
-import { InboxToggle } from "./FindBar";
-import { toggleInbox, useFindChrome, useFindChromeMount } from "./find-chrome";
+import { FindBar, InboxToggle } from "./FindBar";
+import { setFindQuery, toggleInbox, useFindChrome, useFindChromeMount } from "./find-chrome";
 import { NavigationNotice } from "./NavigationNotice";
 
 const MENU_ITEM =
@@ -22,22 +23,41 @@ const SEARCH_BUTTON_CLASS =
   "inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 
 /**
- * The header row, between bb's sidebar toggle and its back/forward buttons.
- * It holds the Inbox toggle at bb's control size, beside back/forward. Find
- * stays above the list: bb insets this row past its sidebar toggle, so Find
- * here could not share the rows' icon and text columns. With another plugin's
- * thread list there is no Inbox to toggle, so the row holds bb's own Search
- * threads button instead.
+ * True when bb gives this header the whole row: on the desktop app bb draws
+ * its sidebar toggle and back/forward in the window's title bar and puts the
+ * header slot straight into the row, with no inset. In the browser the slot
+ * sits in a wrapper inset past the sidebar toggle, beside back/forward.
+ */
+function useOwnsHeaderRow(root: RefObject<HTMLElement | null>): boolean {
+  const [owns, setOwns] = useState(false);
+  useLayoutEffect(() => {
+    const slot = root.current?.closest("[data-sidebar-header-slot]");
+    setOwns(slot?.parentElement?.matches('[data-testid="app-sidebar-top-reserve-row"]') ?? false);
+  }, [root]);
+  return owns;
+}
+
+/**
+ * The header row. When bb gives it the whole row (the desktop app), it holds
+ * Find and the Inbox toggle on the rows' grid, the same as above the list, so
+ * the row is not left empty. In the browser bb insets the row past its sidebar
+ * toggle, where Find could not share the rows' columns, so the row holds the
+ * Inbox toggle at bb's control size beside back/forward and Find stays above
+ * the list. With another plugin's thread list nothing here could answer Find
+ * or the Inbox, so the row holds bb's own Search threads button instead.
  */
 export function CompactNavigationHeader({ controlSize }: ExperimentalSidebarHeaderProps) {
-  useFindChromeMount("headers");
+  const root = useRef<HTMLDivElement>(null);
+  const ownsRow = useOwnsHeaderRow(root);
   const chrome = useFindChrome();
+  useFindChromeMount("headers");
+  useFindChromeMount("findHeaders", ownsRow && chrome.lists > 0);
   const state = useSidebarNavigation();
   if (chrome.lists === 0) {
     const search = state.items.find((item) => item.action.kind === "search-threads");
-    if (search === undefined) return <div className="flex w-full min-w-0 items-center" />;
+    if (search === undefined) return <div ref={root} className="flex w-full min-w-0 items-center" />;
     return (
-      <div className="flex w-full min-w-0 items-center">
+      <div ref={root} className="flex w-full min-w-0 items-center">
         <button
           type="button"
           aria-label={search.label}
@@ -53,15 +73,24 @@ export function CompactNavigationHeader({ controlSize }: ExperimentalSidebarHead
       </div>
     );
   }
+  const inbox = (
+    <InboxToggle
+      on={chrome.inboxOn && chrome.query.trim() === ""}
+      onChange={toggleInbox}
+      count={chrome.waiting}
+      overdue={chrome.overdue}
+      height={ownsRow ? undefined : controlSize}
+    />
+  );
   return (
-    <div className="flex w-full min-w-0 items-center justify-end">
-      <InboxToggle
-        on={chrome.inboxOn && chrome.query.trim() === ""}
-        onChange={toggleInbox}
-        count={chrome.waiting}
-        overdue={chrome.overdue}
-        height={controlSize}
-      />
+    <div ref={root} className={cn("w-full min-w-0", !ownsRow && "flex items-center justify-end")}>
+      {ownsRow ? (
+        <FindBar query={chrome.query} onChange={setFindQuery}>
+          {inbox}
+        </FindBar>
+      ) : (
+        inbox
+      )}
     </div>
   );
 }
