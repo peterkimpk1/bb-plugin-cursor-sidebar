@@ -6,6 +6,7 @@ import { findThreads } from "./find";
 import { coerceSidebarView } from "./sidebar-view";
 import { rankTasks, taskQueryOf, type TaskCandidate } from "./task-match";
 import { createTaskSearch } from "./task-search";
+import { compactModelName, modelParts } from "./thread-run";
 import { shownKind, waitingCounts, waitingItems } from "./waiting";
 
 function thread(id: string, updatedAt: number, overrides: Partial<PluginSidebarThread> = {}): PluginSidebarThread {
@@ -234,4 +235,20 @@ test("a view saved by the fork keeps the model line and leaves the branch off", 
   const upstream = coerceSidebarView({ show: { branch: true } });
   assert.equal(upstream.show.branch, true);
   assert.equal(upstream.show.model, true);
+});
+
+// Every family's model reads variant first, and the row knows whose it is.
+test("models read variant first and name their family", () => {
+  assert.equal(compactModelName("Gemini 4 Neon (High)"), "Neon 4 High");
+  assert.equal(compactModelName("gemini-4-neon-high"), "Neon 4 High");
+  assert.equal(compactModelName("Gemini 2.5 Flash"), "Flash 2.5");
+  assert.equal(compactModelName("claude-opus-5-5"), "Opus 5.5");
+  assert.equal(compactModelName("GPT-6.2-Sol"), "Sol 6.2");
+  const run = (model: string, modelLabel: string, reasoningLevel: string | null) => ({
+    threadId: "t", model, modelLabel, reasoningLevel, turnStartedAt: null,
+  });
+  assert.deepEqual(modelParts(run("gemini-4-neon-high", "Neon 4 High", "medium")), { name: "Neon 4 High", level: "medium", family: "gemini" });
+  assert.deepEqual(modelParts(run("claude-opus-5-5", "Opus 5.5", "default")), { name: "Opus 5.5", level: null, family: "claude" });
+  assert.deepEqual(modelParts(run("gpt-6.2-sol", "Sol 6.2", "high")), { name: "Sol 6.2", level: "high", family: "gpt" });
+  assert.equal(modelParts(run("kimi-k3", "kimi-k3", null))?.family, null);
 });

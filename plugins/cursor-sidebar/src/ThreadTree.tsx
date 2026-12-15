@@ -65,7 +65,7 @@ import {
 import { DiscordChannelMark } from "./DiscordChannelMark";
 import { MachineGlyph } from "./MachineGlyph";
 import { machineKind, type MachineKind } from "./machine";
-import { isRunningTurn, modelLine } from "./thread-run";
+import { isRunningTurn, modelLine, modelParts } from "./thread-run";
 import { useThreadRun } from "./useThreadRuns";
 import { hasStatusGlyph } from "./StatusGlyph";
 import {
@@ -796,6 +796,7 @@ export function ThreadRow({
   // The model is read only when its line shows; the timer needs it while a turn runs.
   const run = useThreadRun(native, running, ctx.view.show.model || running);
   const model = ctx.view.show.model ? modelLine(run) : null;
+  const modelPieces = ctx.view.show.model ? modelParts(run) : null;
   const join = (parts: readonly (string | null)[]) => parts.filter(Boolean).join(" · ");
   const secondaryText =
     context !== null
@@ -824,6 +825,27 @@ export function ThreadRow({
       {machineType === null ? null : <MachineGlyph kind={machineType} />}
     </>
   );
+  // The model leads the line in its family's tint, its reasoning level quieter;
+  // the rest of the line follows in the line's own color.
+  const modelMark =
+    modelPieces === null ? null : (
+      <span className={cn("cs-model", modelPieces.family !== null && `cs-model--${modelPieces.family}`)}>
+        {modelPieces.name}
+        {modelPieces.level === null ? null : <span className="cs-model-level"> {modelPieces.level}</span>}
+      </span>
+    );
+  const lineBody = (line: string, rest: string) =>
+    modelMark === null ? (
+      line
+    ) : (
+      <>
+        {modelMark}
+        {rest === "" ? null : ` · ${rest}`}
+      </>
+    );
+  const restDesktop =
+    context !== null ? context : join([ctx.view.show.environment ? workspace : null, ctx.view.show.branch ? branch : null, shownLocation]);
+  const restMobile = context !== null ? context : join([ctx.view.show.environment ? workspace : null, ctx.view.show.branch ? branch : null]);
   const hasSecondary = secondary !== "" || discordChannel !== null || machineType !== null;
   const secondaryLabel = join([discordChannel === null ? null : `Discord #${discordChannel}`, secondaryTitle]);
   const cloudHostTitle = cloudHostName !== null ? `Cloud machine: ${cloudHostName}` : null;
@@ -1188,7 +1210,7 @@ export function ThreadRow({
             )}
           />
           </div>
-          {hasSecondary ? <span className="cs-thread-info mt-px block w-full overflow-hidden text-ellipsis whitespace-nowrap text-2xs leading-none text-[color:var(--bbs-text-secondary)]" title={secondaryLabel} aria-label={secondaryLabel}><span className="cs-secondary-desktop">{lineHead(secondary)}{secondary}</span><span className="cs-secondary-mobile hidden">{lineHead(secondaryMobile)}{secondaryMobile}</span></span> : null}
+          {hasSecondary ? <span className="cs-thread-info mt-px block w-full overflow-hidden text-ellipsis whitespace-nowrap text-2xs leading-none text-[color:var(--bbs-text-secondary)]" title={secondaryLabel} aria-label={secondaryLabel}><span className="cs-secondary-desktop">{lineHead(secondary)}{lineBody(secondary, restDesktop)}</span><span className="cs-secondary-mobile hidden">{lineHead(secondaryMobile)}{lineBody(secondaryMobile, restMobile)}</span></span> : null}
           </div>
 
           <div className="cs-row-trail relative flex shrink-0 items-center justify-end">

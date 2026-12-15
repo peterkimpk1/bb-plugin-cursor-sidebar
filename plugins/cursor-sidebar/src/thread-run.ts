@@ -10,15 +10,21 @@ import type { ThreadRun } from "./server";
 const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
 
 /**
- * A model name short enough for the row. Catalog names pass through
- * ("Opus 5.5"); Codex names put the variant first so they read the same way
- * ("GPT-6.1-Sol" -> "Sol 6.1"); a raw id gets the same treatment when the
- * catalog had no entry for it ("claude-opus-5-5" -> "Opus 5.5").
+ * A model name short enough for the row, variant first, so every family reads
+ * the same way. Catalog names pass through ("Opus 5.5"); Codex and Gemini
+ * names lose the family word ("GPT-6.1-Sol" -> "Sol 6.1", "Gemini 4 Neon
+ * (High)" -> "Neon 4 High"); a raw id gets the same treatment when the catalog
+ * had no entry for it ("claude-opus-5-5" -> "Opus 5.5").
  */
 export function compactModelName(name: string): string {
   const trimmed = name.trim();
   const gpt = /^gpt-?(\d+(?:\.\d+)*)[-\s]+([a-z]+)$/i.exec(trimmed);
   if (gpt) return `${capitalize(gpt[2]!.toLowerCase())} ${gpt[1]}`;
+  const gemini = /^gemini[-\s]+(\d+(?:\.\d+)*)[-\s]+([a-z]+)(?:[-\s]+\(?([a-z]+)\)?)?$/i.exec(trimmed);
+  if (gemini) {
+    const tier = gemini[3] ? ` ${capitalize(gemini[3].toLowerCase())}` : "";
+    return `${capitalize(gemini[2]!.toLowerCase())} ${gemini[1]}${tier}`;
+  }
   const claude = /^claude-([a-z]+)-(\d+)(?:-(\d{1,2}))?(?:-\d{8})?$/i.exec(trimmed);
   if (claude) return `${capitalize(claude[1]!.toLowerCase())} ${claude[2]}${claude[3] ? `.${claude[3]}` : ""}`;
   return trimmed;
@@ -26,12 +32,41 @@ export function compactModelName(name: string): string {
 
 const QUIET_LEVELS = new Set(["", "none", "off", "default"]);
 
-/** "Opus 5.5 high": the model, then its reasoning level unless that is off. */
-export function modelLine(run: ThreadRun | null | undefined): string | null {
+/** Who makes the model; the row tints the name by it so models tell apart at a glance. */
+export type ModelFamily = "claude" | "gemini" | "gpt";
+
+function familyOf(model: string): ModelFamily | null {
+  if (/\b(?:claude|opus|sonnet|haiku|fable)\b/i.test(model)) return "claude";
+  if (/\b(?:gemini|neon)\b/i.test(model)) return "gemini";
+  if (/\b(?:gpt|codex)\b/i.test(model)) return "gpt";
+  return null;
+}
+
+export interface ModelParts {
+  /** "Opus 5.5", "Neon 4 High". */
+  name: string;
+  /** The reasoning level, or null when it is off. */
+  level: string | null;
+  family: ModelFamily | null;
+}
+
+/** The model a row names, in parts: the name, its reasoning level and its family. */
+export function modelParts(run: ThreadRun | null | undefined): ModelParts | null {
   const name = run?.modelLabel ?? run?.model ?? null;
   if (!name) return null;
   const level = run?.reasoningLevel?.trim().toLowerCase() ?? "";
-  return QUIET_LEVELS.has(level) ? name : `${name} ${level}`;
+  return {
+    name,
+    level: QUIET_LEVELS.has(level) ? null : level,
+    family: familyOf(`${run?.model ?? ""} ${name}`),
+  };
+}
+
+/** "Opus 5.5 high": the model, then its reasoning level unless that is off. */
+export function modelLine(run: ThreadRun | null | undefined): string | null {
+  const parts = modelParts(run);
+  if (parts === null) return null;
+  return parts.level === null ? parts.name : `${parts.name} ${parts.level}`;
 }
 
 const MINUTE = 60_000;
