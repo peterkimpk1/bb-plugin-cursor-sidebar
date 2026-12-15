@@ -617,12 +617,10 @@ export interface OrdinaryFilterFacts {
   /** A thread's pull request state, or undefined while it is unknown (never filtered out). */
   prStateOf?: ((thread: PluginSidebarThread) => ViewPrFilter | undefined) | undefined;
   /**
-   * The Discord channel a run was started from, by thread id: its name, null
-   * for a run not started from Discord, or undefined while it is unknown
-   * (never filtered out). A run with no channel of its own takes its family
-   * root's, so a Discord run's children stay with it.
+   * The Discord channel a thread belongs to (see `channelOfThread`): a name,
+   * null for none, or undefined while it is unknown (never filtered out).
    */
-  channelOf?: ((threadId: string) => string | null | undefined) | undefined;
+  channelOf?: ((thread: PluginSidebarThread) => string | null | undefined) | undefined;
   /** Pinned or current family: shown with an explanation, never filtered out. */
   bypass: (thread: PluginSidebarThread) => boolean;
   /** Current time for the calendar age buckets. */
@@ -717,9 +715,7 @@ export function filterOrdinaryThreads(
   const channelOf = facts.channelOf;
   const channelAllowed = (thread: PluginSidebarThread): boolean => {
     if (channelFilter === null || channelOf === undefined) return true;
-    let channel = channelOf(thread.id);
-    const root = rootOf.get(thread.id) ?? thread.id;
-    if (channel === null && root !== thread.id) channel = channelOf(root);
+    const channel = channelOf(thread);
     return channel === undefined || channelFilter.includes(channel ?? NOT_FROM_DISCORD_KEY);
   };
   const keep = new Set<string>();
@@ -866,6 +862,31 @@ export function allProjectFilterPatch(on: boolean): Partial<SidebarView> {
 
 /** The channel filter's key for runs not started from Discord. */
 export const NOT_FROM_DISCORD_KEY = "__not_discord__";
+
+/**
+ * The Discord channel a thread belongs to: the channel of the run Discord
+ * started it from, or of the nearest ancestor that run is, walking the real
+ * parent chain, so a child in another project or home still counts. Null when
+ * no ancestor came from Discord (or the chain leaves the loaded threads);
+ * undefined while a Discord run's channel has not come back yet.
+ */
+export function channelOfThread(
+  thread: PluginSidebarThread,
+  channelById: (threadId: string) => string | undefined,
+  threadById: (threadId: string) => PluginSidebarThread | undefined,
+  discordPluginId: string,
+): string | null | undefined {
+  const seen = new Set<string>();
+  let cursor: PluginSidebarThread | undefined = thread;
+  while (cursor !== undefined && !seen.has(cursor.id)) {
+    seen.add(cursor.id);
+    const channel = channelById(cursor.id);
+    if (channel !== undefined) return channel;
+    if (cursor.originPluginId === discordPluginId) return undefined;
+    cursor = cursor.parentThreadId ? threadById(cursor.parentThreadId) : undefined;
+  }
+  return null;
+}
 
 /**
  * The channel-filter patch one checkbox produces. `null` means every channel;

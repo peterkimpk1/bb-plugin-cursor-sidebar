@@ -637,7 +637,8 @@ export function SidebarViewMenuRoot({
             </Section>
           ) : null}
 
-          {channelOptions.length > 1 ? (
+          {/* Kept while a filter is applied, so a filter can always be cleared. */}
+          {channelOptions.length > 1 || view.channelFilter !== null ? (
             <Section>
               <SubTrigger label="Channel" value={channelFilterValue} />
               <DropdownMenu.Portal>

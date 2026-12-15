@@ -100,6 +100,7 @@ import {
   viewHasActiveFilters,
   projectFilterOptions,
   channelFilterOptions,
+  channelOfThread,
   projectKeyOf,
   threadsPerGroupPage,
   unreadOrdinaryThreadIds,
@@ -581,13 +582,10 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     (thread: PluginSidebarThread): ViewPrFilter | undefined => threadFilterState(thread, prStatus),
     [prStatus],
   );
-  // A run's Discord channel: unknown while a Discord run's answer is pending.
+  // The Discord channel a run, or the run it descends from, was started in.
   const channelOf = useCallback(
-    (threadId: string): string | null | undefined => {
-      const channel = discordChannels.get(threadId);
-      if (channel !== undefined) return channel;
-      return rawById.get(threadId)?.originPluginId === DISCORD_PLUGIN_ID ? undefined : null;
-    },
+    (thread: PluginSidebarThread): string | null | undefined =>
+      channelOfThread(thread, (id) => discordChannels.get(id), (id) => rawById.get(id), DISCORD_PLUGIN_ID),
     [discordChannels, rawById],
   );
   const viewVisible = useMemo(
@@ -610,17 +608,27 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     () => activeProjectBoards(liveProjectBoards, viewVisible, familyRootOfId),
     [familyRootOfId, liveProjectBoards, viewVisible],
   );
+  // Archived runs resolve their channel among the archived rows and the
+  // channels the Archived section looked up for them.
   const filterArchived = useCallback(
-    (threads: readonly PluginSidebarThread[]) =>
-      filterOrdinaryThreads(threads, view, {
+    (threads: readonly PluginSidebarThread[], archivedChannels: ReadonlyMap<string, string>) => {
+      const byId = new Map(threads.map((thread) => [thread.id, thread]));
+      return filterOrdinaryThreads(threads, view, {
         now,
         prStateOf,
-        channelOf,
+        channelOf: (thread) =>
+          channelOfThread(
+            thread,
+            (id) => archivedChannels.get(id) ?? discordChannels.get(id),
+            (id) => byId.get(id),
+            DISCORD_PLUGIN_ID,
+          ),
         primaryHostId,
         cloudHostIds,
         bypass: (thread) => thread.id === activeThreadId,
-      }),
-    [activeThreadId, channelOf, cloudHostIds, now, prStateOf, primaryHostId, view],
+      });
+    },
+    [activeThreadId, cloudHostIds, discordChannels, now, prStateOf, primaryHostId, view],
   );
   const viewEnvironmentOptions = useMemo(
     () => environmentFilterOptions(visible, { familyFacts, primaryHostId, cloudHostIds }),
@@ -1268,11 +1276,11 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
 
   // "#astra" for a run started from that Discord channel, or one of its children.
   const channelLabelOf = useCallback(
-    (threadId: string): string | null => {
-      const channel = channelOf(threadId) ?? channelOf(familyRootOfId(threadId));
+    (thread: PluginSidebarThread): string | null => {
+      const channel = channelOf(thread);
       return typeof channel === "string" ? `#${channel}` : null;
     },
-    [channelOf, familyRootOfId],
+    [channelOf],
   );
 
   // Find: threads matched on the words a row shows, and BB Tasks by key, code or title.
@@ -1296,7 +1304,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
               parentTitleOf(thread),
               shortMachineName(native.host?.name),
               native.environment?.branchName,
-              channelLabelOf(thread.id),
+              channelLabelOf(native),
             ];
           })
         : { threads: [], more: 0 },

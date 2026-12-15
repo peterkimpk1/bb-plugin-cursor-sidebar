@@ -6,6 +6,7 @@ import { findThreads } from "./find";
 import {
   NOT_FROM_DISCORD_KEY,
   channelFilterOptions,
+  channelOfThread,
   channelFilterPatch,
   coerceSidebarView,
   filterOrdinaryThreads,
@@ -260,22 +261,28 @@ test("models read variant first and name their family", () => {
 });
 
 // The channel filter keeps a Discord channel's runs with their children.
-test("the channel filter keeps a channel's runs and their children, and waits on unknown ones", () => {
+test("the channel filter keeps a channel's runs and every descendant, and waits on unknown ones", () => {
   const now = Date.now();
+  const discord = "discord-notifications";
   const threads = [
-    thread("astra-run", now, { originPluginId: "discord-notifications" }),
+    thread("astra-run", now, { originPluginId: discord }),
     thread("astra-child", now, { parentThreadId: "astra-run" }),
+    // Spawned by the child into another project: still the run's work.
+    thread("astra-grandchild", now, { parentThreadId: "astra-child", projectId: "other" }),
     thread("desk", now),
-    thread("pending-run", now, { originPluginId: "discord-notifications" }),
+    // A Discord run whose channel has not come back yet, like an archived one.
+    thread("pending-run", now, { originPluginId: discord }),
   ];
   const channels = new Map([["astra-run", "astra"]]);
-  const channelOf = (id: string) =>
-    channels.get(id) ?? (threads.find((row) => row.id === id)?.originPluginId === "discord-notifications" ? undefined : null);
+  const byId = new Map(threads.map((row) => [row.id, row]));
+  const channelOf = (row: PluginSidebarThread) =>
+    channelOfThread(row, (id) => channels.get(id), (id) => byId.get(id), discord);
   const shown = (channelFilter: string[] | null) =>
     filterOrdinaryThreads(threads, { ...coerceSidebarView(null), channelFilter }, { now, channelOf, bypass: () => false }).map((row) => row.id);
-  assert.deepEqual(shown(null), ["astra-run", "astra-child", "desk", "pending-run"]);
-  assert.deepEqual(shown(["astra"]), ["astra-run", "astra-child", "pending-run"]);
+  assert.deepEqual(shown(null), ["astra-run", "astra-child", "astra-grandchild", "desk", "pending-run"]);
+  assert.deepEqual(shown(["astra"]), ["astra-run", "astra-child", "astra-grandchild", "pending-run"]);
   assert.deepEqual(shown([NOT_FROM_DISCORD_KEY]), ["desk", "pending-run"]);
+  assert.equal(channelOf(byId.get("astra-grandchild")!), "astra");
 
   const options = channelFilterOptions(["claudia", "astra", "astra"], ["gone"]);
   assert.deepEqual(options.map((option) => option.label), ["#astra", "#claudia", "#gone", "Not from Discord"]);
