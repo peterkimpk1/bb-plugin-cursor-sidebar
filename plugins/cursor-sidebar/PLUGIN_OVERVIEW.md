@@ -105,7 +105,7 @@ One fixed row sits above the list: the project switcher on the left and the view
 
 ### Rows
 
-A row can show its project icon, a status glyph and a metadata line. When a chat has working child chats, its age becomes a small accent pill with their count. Every row shares one left edge, with icons in one 14 px column. Child chats sit under their parent with no indent and a small corner arrow before the age; the pull request and provider marks sit there too. The header, the thread list and the footer sit 4 px further in from the sidebar's left edge than BB's own (`--cs-left-extra` in `app.css`).
+A row can show its project icon, a status glyph and a metadata line. When a chat has working child chats, its age becomes a small accent pill with their count. Every row shares one left edge, with icons in one 14 px column. Child chats nest under their parent, one icon-and-gap step per level up to four; the pull request and provider marks sit before the age. The header, the thread list and the footer sit 4 px further in from the sidebar's left edge than BB's own (`--cs-left-extra` in `app.css`).
 
 ### The view menu
 
@@ -162,7 +162,7 @@ With the Workspaces plugin running, a workspace's chats nest under its first cha
 
 ### Navigation
 
-The plugin adds two sidebar navigation layouts, **Cursor** (`cursor-sidebar/cursor`) and **Compact** (`cursor-sidebar/compact`). BB uses the first one a plugin adds unless you have picked one, so the sidebar uses Cursor after install, and a note above the list says so until dismissed. Cursor lists the destinations as rows. Compact draws no rows. In both, Search and every other destination but New thread sit behind a **Plugins** button in the footer, and the header carries only BB's own controls.
+The plugin adds two sidebar navigation layouts, **Cursor** (`cursor-sidebar/cursor`) and **Compact** (`cursor-sidebar/compact`). BB uses the first one a plugin adds unless you have picked one, so the sidebar uses Cursor after install, and a note above the list says so until dismissed. Cursor lists the destinations as rows. Compact draws no rows. In both, Search and every other destination but New thread sit behind a **Plugins** button in the footer. On the desktop app, where BB draws its own controls in the title bar, the header row holds Find and the Inbox toggle on the rows' grid. In the browser it holds the Inbox toggle beside BB's back/forward, and Find sits above the list.
 
 ### Requirements
 

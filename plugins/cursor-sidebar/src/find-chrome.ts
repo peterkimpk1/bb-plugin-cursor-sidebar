@@ -2,18 +2,19 @@ import { useLayoutEffect, useSyncExternalStore } from "react";
 
 /**
  * What Find and the Inbox toggle share between the sidebar's header row and
- * the thread list. The two are separate components, and Find sits in the
- * header when this plugin draws it and above the list otherwise, so neither
- * owns the state: this window-wide store does.
+ * the thread list. The two are separate components, and either can draw Find
+ * and the Inbox toggle, so neither owns the state: this window-wide store does.
  *
  * - `query`: what Find holds; the list shows matches while it is not blank.
  * - `inboxOn`: the list shows the Inbox. Kept per window in sessionStorage,
  *   with localStorage seeding a new window; either may be missing, and the
  *   flag then lives in memory.
  * - `waiting`, `overdue`: the Inbox's counts, which the list works out.
- * - `lists`, `headers`: how many of each are mounted. The header draws Find
- *   only while this plugin's list is there to answer it, and the list draws
- *   its own Find only while no header does.
+ * - `lists`, `headers`, `findHeaders`: how many lists, headers, and headers
+ *   holding Find are mounted. A header draws Find and the Inbox toggle only
+ *   while this plugin's list is there to answer them; the list draws its own
+ *   Find only while no header holds one, and its own Inbox toggle only while
+ *   no header is mounted.
  */
 export interface FindChrome {
   query: string;
@@ -22,6 +23,7 @@ export interface FindChrome {
   overdue: number;
   lists: number;
   headers: number;
+  findHeaders: number;
 }
 
 const INBOX_KEY = "bb-plugin-cursor-sidebar:inbox:v1";
@@ -38,7 +40,7 @@ let state: FindChrome | null = null;
 const listeners = new Set<() => void>();
 
 function current(): FindChrome {
-  state ??= { query: "", inboxOn: readInbox(), waiting: 0, overdue: 0, lists: 0, headers: 0 };
+  state ??= { query: "", inboxOn: readInbox(), waiting: 0, overdue: 0, lists: 0, headers: 0, findHeaders: 0 };
   return state;
 }
 
@@ -84,13 +86,14 @@ export function publishWaiting(waiting: number, overdue: number): void {
 }
 
 /**
- * Counts this component as a mounted list or header while it is mounted. A
- * layout effect, so the other side redraws before the first paint and Find
- * never shows in both places at once.
+ * Counts this component as a mounted list, header, or header holding Find
+ * while it is mounted and `counted`. A layout effect, so the other side redraws
+ * before the first paint and Find never shows in both places at once.
  */
-export function useFindChromeMount(kind: "lists" | "headers"): void {
+export function useFindChromeMount(kind: "lists" | "headers" | "findHeaders", counted = true): void {
   useLayoutEffect(() => {
+    if (!counted) return;
     update((now) => ({ [kind]: now[kind] + 1 }));
     return () => update((now) => ({ [kind]: now[kind] - 1 }));
-  }, [kind]);
+  }, [kind, counted]);
 }

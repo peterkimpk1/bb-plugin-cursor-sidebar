@@ -1,4 +1,4 @@
-import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
+import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
@@ -9,26 +9,20 @@ function typingIn(target: EventTarget | null): boolean {
 }
 
 /**
- * Find, then whatever sits beside it (the Inbox). In the sidebar's header row
- * it fills the space between bb's own controls at their size; above the list
- * it sits on the rows' grid: its icon on their icon column, its text on their
- * text column, and the Inbox's mark on their trailing edge. While
- * Find holds a query, the list below shows the matches instead of its own
- * list. "/" focuses it from anywhere outside a text field, and Escape clears it.
+ * Find, then whatever sits beside it (the Inbox). It sits on the rows' grid,
+ * above the list or in a header row bb gives over whole: its icon on their icon
+ * column, its text on their text column, and the Inbox's mark on their
+ * trailing edge. While Find holds a query, the list below shows the matches
+ * instead of its own list. "/" focuses it from anywhere outside a text field,
+ * and Escape clears it.
  */
 export function FindBar({
-  placement,
   query,
   onChange,
-  height,
   children,
 }: {
-  /** "header" fills the sidebar's header row; "list" sits on the rows' grid above the list. */
-  placement: "header" | "list";
   query: string;
   onChange: (query: string) => void;
-  /** The header row's control size, so Find matches bb's own buttons there. */
-  height?: number;
   children?: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -45,11 +39,7 @@ export function FindBar({
   }, []);
 
   return (
-    <div
-      className={cn("flex items-center gap-1", placement === "list" ? "cs-row-inset pb-1 pt-1" : "cs-find--header w-full min-w-0")}
-      data-find-bar={placement}
-      style={height === undefined ? undefined : ({ "--cs-find-height": `${height}px` } as CSSProperties)}
-    >
+    <div className="cs-row-inset flex items-center gap-1 pb-1 pt-1" data-find-bar="">
       <div className="relative min-w-0 flex-1">
         <Icon
           name="Search"
@@ -108,19 +98,22 @@ export function FindBar({
 }
 
 /**
- * The Inbox toggle beside Find: its mark and the number waiting on you. Pressed,
- * the list below is the Inbox.
+ * The Inbox toggle: its mark and the number waiting on you. Pressed, the list
+ * below is the Inbox. It sits beside Find, or in the header row beside bb's
+ * back/forward at bb's control size (`height`).
  */
 export function InboxToggle({
   on,
   onChange,
   count,
   overdue,
+  height,
 }: {
   on: boolean;
   onChange: (on: boolean) => void;
   count: number;
   overdue: number;
+  height?: number;
 }) {
   const label = `Inbox: ${count === 0 ? "nothing" : count} waiting on you${overdue > 0 ? `, ${overdue} overdue` : ""}`;
   return (
@@ -131,8 +124,10 @@ export function InboxToggle({
       title={on ? "Back to the list" : label}
       onClick={() => onChange(!on)}
       data-inbox-toggle=""
+      style={height === undefined ? undefined : { height }}
       className={cn(
-        "cs-inbox-toggle flex h-7 shrink-0 items-center gap-1 rounded-md text-xs font-medium transition-colors duration-150 ease-out motion-reduce:transition-none max-md:h-9 pointer-coarse:h-9",
+        height === undefined ? "cs-inbox-toggle" : "cs-inbox-toggle--header",
+        "flex h-7 shrink-0 items-center gap-1 rounded-md text-xs font-medium transition-colors duration-150 ease-out motion-reduce:transition-none max-md:h-9 pointer-coarse:h-9",
         "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring",
         on
           ? "bg-sidebar-accent text-sidebar-foreground"
