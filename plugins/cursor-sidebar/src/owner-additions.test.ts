@@ -338,4 +338,7 @@ test("machine tallies group threads by host, keep the cloud as one, and hold a f
   assert.equal(machineOfThread(threads[6]!, cloud), null);
   assert.ok(sameTallies(tallies, tallyMachines([...threads].reverse(), working, cloud)));
   assert.ok(!sameTallies(tallies, tallyMachines(threads.slice(1), working, cloud)));
+  // Show > Machine toggles: on for a view saved before the switch existed, off once turned off.
+  assert.equal(coerceSidebarView({ show: { host: true } }).show.machineToggles, true);
+  assert.equal(coerceSidebarView({ show: { machineToggles: false } }).show.machineToggles, false);
 });

@@ -1138,11 +1138,20 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   const chrome = useFindChrome();
   // The machine toggles: which machines the threads run on and how many are
   // working on each; a focused machine keeps its rows while the rest fade.
+  // Show > Machine toggles off lists no machines, so none draws, and drops
+  // any focus so no row stays faded.
+  const machineTogglesOn = view.show.machineToggles;
   const machineTallies = useMemo(
-    () => tallyMachines(visible.map((thread) => rawById.get(thread.id) ?? thread), isRunningTurn, cloudHostIds),
-    [cloudHostIds, rawById, visible],
+    () =>
+      machineTogglesOn
+        ? tallyMachines(visible.map((thread) => rawById.get(thread.id) ?? thread), isRunningTurn, cloudHostIds)
+        : [],
+    [cloudHostIds, machineTogglesOn, rawById, visible],
   );
   useEffect(() => publishMachines(machineTallies), [machineTallies]);
+  useEffect(() => {
+    if (!machineTogglesOn) setMachineFocus(null);
+  }, [machineTogglesOn]);
   const machineFocus = focusedMachine(chrome);
   const machineKeyOf = useCallback(
     (thread: PluginSidebarThread) => machineOfThread(thread, cloudHostIds)?.key ?? null,
