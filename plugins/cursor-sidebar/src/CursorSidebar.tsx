@@ -583,9 +583,16 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     [prStatus],
   );
   // The Discord channel a run, or the run it descends from, was started in.
+  // The walk starts from the raw row: workspace nesting gives projected rows
+  // a parent that is not the real one.
   const channelOf = useCallback(
     (thread: PluginSidebarThread): string | null | undefined =>
-      channelOfThread(thread, (id) => discordChannels.get(id), (id) => rawById.get(id), DISCORD_PLUGIN_ID),
+      channelOfThread(
+        rawById.get(thread.id) ?? thread,
+        (id) => discordChannels.get(id),
+        (id) => rawById.get(id),
+        DISCORD_PLUGIN_ID,
+      ),
     [discordChannels, rawById],
   );
   const viewVisible = useMemo(
@@ -608,8 +615,9 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     () => activeProjectBoards(liveProjectBoards, viewVisible, familyRootOfId),
     [familyRootOfId, liveProjectBoards, viewVisible],
   );
-  // Archived runs resolve their channel among the archived rows and the
-  // channels the Archived section looked up for them.
+  // Archived runs resolve their channel among the archived rows, then the
+  // live ones (an archived child of a live run), with the channels the
+  // Archived section looked up for them.
   const filterArchived = useCallback(
     (threads: readonly PluginSidebarThread[], archivedChannels: ReadonlyMap<string, string>) => {
       const byId = new Map(threads.map((thread) => [thread.id, thread]));
@@ -620,7 +628,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
           channelOfThread(
             thread,
             (id) => archivedChannels.get(id) ?? discordChannels.get(id),
-            (id) => byId.get(id),
+            (id) => byId.get(id) ?? rawById.get(id),
             DISCORD_PLUGIN_ID,
           ),
         primaryHostId,
@@ -628,7 +636,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
         bypass: (thread) => thread.id === activeThreadId,
       });
     },
-    [activeThreadId, cloudHostIds, discordChannels, now, prStateOf, primaryHostId, view],
+    [activeThreadId, cloudHostIds, discordChannels, now, prStateOf, primaryHostId, rawById, view],
   );
   const viewEnvironmentOptions = useMemo(
     () => environmentFilterOptions(visible, { familyFacts, primaryHostId, cloudHostIds }),

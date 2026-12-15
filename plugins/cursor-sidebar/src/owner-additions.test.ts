@@ -283,6 +283,19 @@ test("the channel filter keeps a channel's runs and every descendant, and waits 
   assert.deepEqual(shown(["astra"]), ["astra-run", "astra-child", "astra-grandchild", "pending-run"]);
   assert.deepEqual(shown([NOT_FROM_DISCORD_KEY]), ["desk", "pending-run"]);
   assert.equal(channelOf(byId.get("astra-grandchild")!), "astra");
+  // A parent outside the loaded rows is unknown, not "Not from Discord".
+  assert.equal(channelOf(thread("orphan", now, { parentThreadId: "unloaded" })), undefined);
+
+  // An archived child of a live run: its own rows hold only the child, so the
+  // walk goes on through the live rows to the run's channel.
+  const archived = [thread("archived-child", now, { parentThreadId: "astra-run" })];
+  const archivedById = new Map(archived.map((row) => [row.id, row]));
+  const archivedChannel = (row: PluginSidebarThread) =>
+    channelOfThread(row, (id) => channels.get(id), (id) => archivedById.get(id) ?? byId.get(id), discord);
+  const shownArchived = (channelFilter: string[]) =>
+    filterOrdinaryThreads(archived, { ...coerceSidebarView(null), channelFilter }, { now, channelOf: archivedChannel, bypass: () => false }).map((row) => row.id);
+  assert.deepEqual(shownArchived(["astra"]), ["archived-child"]);
+  assert.deepEqual(shownArchived([NOT_FROM_DISCORD_KEY]), []);
 
   const options = channelFilterOptions(["claudia", "astra", "astra"], ["gone"]);
   assert.deepEqual(options.map((option) => option.label), ["#astra", "#claudia", "#gone", "Not from Discord"]);

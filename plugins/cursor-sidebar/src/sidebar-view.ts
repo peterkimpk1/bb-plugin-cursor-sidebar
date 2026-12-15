@@ -867,8 +867,8 @@ export const NOT_FROM_DISCORD_KEY = "__not_discord__";
  * The Discord channel a thread belongs to: the channel of the run Discord
  * started it from, or of the nearest ancestor that run is, walking the real
  * parent chain, so a child in another project or home still counts. Null when
- * no ancestor came from Discord (or the chain leaves the loaded threads);
- * undefined while a Discord run's channel has not come back yet.
+ * no ancestor came from Discord; undefined while a Discord run's channel has
+ * not come back yet, or when the chain reaches a parent that is not loaded.
  */
 export function channelOfThread(
   thread: PluginSidebarThread,
@@ -883,7 +883,9 @@ export function channelOfThread(
     const channel = channelById(cursor.id);
     if (channel !== undefined) return channel;
     if (cursor.originPluginId === discordPluginId) return undefined;
-    cursor = cursor.parentThreadId ? threadById(cursor.parentThreadId) : undefined;
+    if (!cursor.parentThreadId) return null;
+    cursor = threadById(cursor.parentThreadId);
+    if (cursor === undefined) return undefined;
   }
   return null;
 }
