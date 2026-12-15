@@ -18,28 +18,25 @@ export function CompactNavigation() {
 
 /**
  * The header row draws nothing of its own. BB's sidebar toggle and its
- * back/forward buttons sit in their fixed overlay, and Find, above the thread
- * list, is the sidebar's search; a header search beside it would be a second
- * one. BB's own thread search keeps its keyboard shortcut.
+ * back/forward buttons sit in their fixed overlay, and Find, above this
+ * plugin's thread list, is the sidebar's search; a header search beside it
+ * would be a second one. BB's thread search, which also reaches archived
+ * threads and works beside any thread list, sits in the Plugins menu below.
  */
 export function CompactNavigationHeader(_props: ExperimentalSidebarHeaderProps) {
   return <div className="flex w-full min-w-0 items-center gap-1" />;
 }
 
 /**
- * The footer "Plugins" disclosure: every navigation destination the header
- * does not draw, plus Back to threads and Customize.
+ * The footer "Plugins" disclosure: every navigation destination but New
+ * thread, Search included, plus Back to threads and Customize.
  */
 export function CompactNavigationFooter({
   dismiss,
 }: ExperimentalSidebarFooterDisclosureProps) {
   const state = useSidebarNavigation();
 
-  const menuItems = state.items.filter(
-    (item) =>
-      item.action.kind !== "new-thread" &&
-      item.action.kind !== "search-threads",
-  );
+  const menuItems = state.items.filter((item) => item.action.kind !== "new-thread");
 
   return (
     <div className="flex flex-col p-1">

@@ -162,7 +162,7 @@ With the Workspaces plugin running, a workspace's chats nest under its first cha
 
 ### Navigation
 
-The plugin adds two sidebar navigation layouts, **Cursor** (`cursor-sidebar/cursor`) and **Compact** (`cursor-sidebar/compact`). BB uses the first one a plugin adds unless you have picked one, so the sidebar uses Cursor after install, and a note above the list says so until dismissed. Cursor lists the destinations as rows. Compact puts Search in the header and other destinations behind a **Plugins** button in the footer.
+The plugin adds two sidebar navigation layouts, **Cursor** (`cursor-sidebar/cursor`) and **Compact** (`cursor-sidebar/compact`). BB uses the first one a plugin adds unless you have picked one, so the sidebar uses Cursor after install, and a note above the list says so until dismissed. Cursor lists the destinations as rows. Compact draws no rows. In both, Search and every other destination but New thread sit behind a **Plugins** button in the footer, and the header carries only BB's own controls.
 
 ### Requirements
 

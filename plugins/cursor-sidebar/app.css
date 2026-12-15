@@ -321,12 +321,10 @@ html.dark {
 }
 
 [data-cursor-sidebar-root] .cs-icon-btn,
-[data-cursor-sidebar-root] .cs-nav-control,
 [data-cursor-sidebar-root] .cs-new-project {
   color: var(--bbs-text-tertiary);
 }
 [data-cursor-sidebar-root] .cs-icon-btn:is(:hover, :focus-visible, [data-state="open"]),
-[data-cursor-sidebar-root] .cs-nav-control:is(:hover, :focus-visible),
 [data-cursor-sidebar-root] .cs-new-project:is(:hover, :focus-visible) {
   color: var(--bbs-text-primary);
 }
