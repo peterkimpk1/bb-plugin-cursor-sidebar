@@ -1,4 +1,5 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
+import { keptMachineFocus, sameTallies, type MachineTally } from "./machine";
 
 /**
  * What Find and the Inbox toggle share between the sidebar's header row and
@@ -10,6 +11,9 @@ import { useLayoutEffect, useSyncExternalStore } from "react";
  *   with localStorage seeding a new window; either may be missing, and the
  *   flag then lives in memory.
  * - `waiting`, `overdue`: the Inbox's counts, which the list works out.
+ * - `machines`: the machines the list's threads run on, which the list works
+ *   out; `machineFocus` is the one whose rows stay at full strength while the
+ *   rest fade, or null. It lives in memory for the window.
  * - `lists`, `headers`, `findHeaders`: how many lists, headers, and headers
  *   holding Find are mounted. A header draws Find and the Inbox toggle only
  *   while this plugin's list is there to answer them; the list draws its own
@@ -21,6 +25,8 @@ export interface FindChrome {
   inboxOn: boolean;
   waiting: number;
   overdue: number;
+  machines: readonly MachineTally[];
+  machineFocus: string | null;
   lists: number;
   headers: number;
   findHeaders: number;
@@ -40,7 +46,7 @@ let state: FindChrome | null = null;
 const listeners = new Set<() => void>();
 
 function current(): FindChrome {
-  state ??= { query: "", inboxOn: readInbox(), waiting: 0, overdue: 0, lists: 0, headers: 0, findHeaders: 0 };
+  state ??= { query: "", inboxOn: readInbox(), waiting: 0, overdue: 0, machines: [], machineFocus: null, lists: 0, headers: 0, findHeaders: 0 };
   return state;
 }
 
@@ -83,6 +89,27 @@ export function toggleInbox(on: boolean): void {
 
 export function publishWaiting(waiting: number, overdue: number): void {
   update({ waiting, overdue });
+}
+
+/**
+ * The list's machines. A focus whose toggle is gone (its machine left the
+ * list, or one machine is left) is dropped with it, so it cannot come back
+ * later without a press.
+ */
+export function publishMachines(machines: readonly MachineTally[]): void {
+  const now = current();
+  if (sameTallies(now.machines, machines)) return;
+  update({ machines, machineFocus: keptMachineFocus(now.machineFocus, machines) });
+}
+
+/** Focus one machine, fading the others' rows; null shows every machine. */
+export function setMachineFocus(key: string | null): void {
+  update({ machineFocus: key });
+}
+
+/** The focused machine while its toggle is drawn, else null. */
+export function focusedMachine(chrome: FindChrome): string | null {
+  return keptMachineFocus(chrome.machineFocus, chrome.machines);
 }
 
 /**

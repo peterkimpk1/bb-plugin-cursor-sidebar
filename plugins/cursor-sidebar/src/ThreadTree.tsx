@@ -64,7 +64,7 @@ import {
 } from "./StatusSlot";
 import { DiscordChannelMark } from "./DiscordChannelMark";
 import { MachineGlyph } from "./MachineGlyph";
-import { machineKind, type MachineKind } from "./machine";
+import { machineKind, shortMachineName, type MachineKind } from "./machine";
 import { isRunningTurn, modelLine, modelParts } from "./thread-run";
 import { useThreadRun } from "./useThreadRuns";
 import { hasStatusGlyph } from "./StatusGlyph";
@@ -177,6 +177,10 @@ export interface TreeContext {
   childDropTarget: string | null;
   /** The Discord channel of each run the Discord plugin started, by thread id. */
   discordChannels?: ReadonlyMap<string, string>;
+  /** The machine whose rows stay at full strength while the others fade, or null. */
+  machineFocus?: string | null;
+  /** The machine toggles' key for the machine a thread runs on. */
+  machineKeyOf?: (thread: PluginSidebarThread) => string | null;
 }
 
 
@@ -787,11 +791,17 @@ export function ThreadRow({
   // Under an Environment heading the group already names the host/workspace,
   // so the row keeps branch (and any non-matching host) instead of repeating ARCH.
   const hideGroupedHost = groupedHostId !== null && native.host?.id === groupedHostId;
-  // A Mac mini or a laptop shows as a glyph at the head of the line, its name
-  // in the hover text; any other machine keeps its name in the line.
-  const machineName = hideGroupedHost ? null : location ?? null;
-  const machineType: MachineKind | null = cloudHostName === null ? machineKind(machineName) : null;
-  const shownLocation = machineType === null ? machineName : null;
+  // While Machine is shown, every row on a Mac mini or a laptop leads its line
+  // with that glyph, the name in the hover text; any other machine keeps its
+  // name in the line where the row names its host.
+  const machineType: MachineKind | null =
+    ctx.view.show.host && !hideGroupedHost && cloudHostName === null ? machineKind(hostName) : null;
+  const machineName = machineType === null ? null : shortMachineName(hostName);
+  const shownLocation = machineType === null && !hideGroupedHost ? location ?? null : null;
+  // A focused machine fades the rows known to run elsewhere. The open row and a
+  // row with no machine yet (still provisioning) stay at full strength.
+  const rowMachine = ctx.machineKeyOf?.(native) ?? null;
+  const dimmed = ctx.machineFocus != null && !isActive && rowMachine !== null && rowMachine !== ctx.machineFocus;
   // Line two leads with the model the thread last ran ("Opus 5.5 high"). While
   // a turn runs, the age slot counts how long it has been going.
   const running = isRunningTurn(thread);
@@ -1089,6 +1099,7 @@ export function ThreadRow({
             shelf === "settled" &&
               !isActive &&
               "text-[color:var(--bbs-text-secondary)] hover:bg-sidebar-accent/25 hover:text-[color:var(--bbs-text-secondary)]",
+            dimmed && "cs-row-dimmed",
           )}
         >
           {isNestTarget ? (

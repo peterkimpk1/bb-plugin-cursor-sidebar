@@ -136,18 +136,28 @@ import { useSidebarFooterHeight } from "./sidebar-footer-height";
 import { useSidebarRootMarker } from "./root-marker";
 import { useFocusVisibleWithin } from "./focus-visible-within";
 import { threadOwners } from "./bots";
-import { FindBar, InboxToggle } from "./FindBar";
+import { FindBar, InboxToggle, MachineToggles } from "./FindBar";
 import { FindResults } from "./FindResults";
 import { findThreads } from "./find";
 import { flatContext } from "./FlatThreadList";
 import { InboxView } from "./InboxView";
-import { shortMachineName } from "./machine";
+import { machineOfThread, shortMachineName, tallyMachines } from "./machine";
+import { isRunningTurn } from "./thread-run";
 import { useBots } from "./useBots";
 import { useDecisions } from "./useDecisions";
 import { useDiscordChannels } from "./useDiscordChannels";
 import { DISCORD_PLUGIN_ID } from "./owner-plugins";
 import { useTaskSearch } from "./useTaskSearch";
-import { publishWaiting, setFindQuery, toggleInbox, useFindChrome, useFindChromeMount } from "./find-chrome";
+import {
+  focusedMachine,
+  publishMachines,
+  publishWaiting,
+  setFindQuery,
+  setMachineFocus,
+  toggleInbox,
+  useFindChrome,
+  useFindChromeMount,
+} from "./find-chrome";
 import { waitingCounts, waitingItems } from "./waiting";
 
 
@@ -1122,6 +1132,32 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     [moveProjectWithinNative],
   );
 
+  // Find, the Inbox and the machine toggles can sit in the header row this
+  // plugin draws, so their state lives in a window-wide store both read.
+  useFindChromeMount("lists");
+  const chrome = useFindChrome();
+  // The machine toggles: which machines the threads run on and how many are
+  // working on each; a focused machine keeps its rows while the rest fade.
+  // Show > Machine toggles off lists no machines, so none draws, and drops
+  // any focus so no row stays faded.
+  const machineTogglesOn = view.show.machineToggles;
+  const machineTallies = useMemo(
+    () =>
+      machineTogglesOn
+        ? tallyMachines(visible.map((thread) => rawById.get(thread.id) ?? thread), isRunningTurn, cloudHostIds)
+        : [],
+    [cloudHostIds, machineTogglesOn, rawById, visible],
+  );
+  useEffect(() => publishMachines(machineTallies), [machineTallies]);
+  useEffect(() => {
+    if (!machineTogglesOn) setMachineFocus(null);
+  }, [machineTogglesOn]);
+  const machineFocus = focusedMachine(chrome);
+  const machineKeyOf = useCallback(
+    (thread: PluginSidebarThread) => machineOfThread(thread, cloudHostIds)?.key ?? null,
+    [cloudHostIds],
+  );
+
   const ctx = useMemo<TreeContext>(
     () => ({
       rawById,
@@ -1185,11 +1221,15 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
       childDropTarget: drag.state?.kind === "thread" ? drag.state.parentTargetId : null,
       shortcutKeys,
       discordChannels,
+      machineFocus,
+      machineKeyOf,
     }),
     [
       rawById, workspacePaths, primaryHostId, cloudHostIds,
       shortcutKeys,
       discordChannels,
+      machineFocus,
+      machineKeyOf,
       activeThreadId,
       canPin,
       collapsedGroups,
@@ -1292,10 +1332,6 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   );
 
   // Find: threads matched on the words a row shows, and BB Tasks by key, code or title.
-  // Find and the Inbox toggle can sit in the header row this plugin draws, so
-  // their state lives in a window-wide store both read.
-  useFindChromeMount("lists");
-  const chrome = useFindChrome();
   const { query, inboxOn } = chrome;
   const searching = query.trim().length > 0;
   const foundThreads = useMemo(
@@ -1700,12 +1736,15 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
       {chrome.findHeaders === 0 ? (
         <FindBar query={query} onChange={setFindQuery}>
           {chrome.headers === 0 ? (
-            <InboxToggle
-              on={inboxOn && !searching}
-              onChange={toggleInbox}
-              count={waitingTally.all}
-              overdue={waitingTally.overdue}
-            />
+            <>
+              <MachineToggles machines={machineTallies} focus={machineFocus} onFocus={setMachineFocus} />
+              <InboxToggle
+                on={inboxOn && !searching}
+                onChange={toggleInbox}
+                count={waitingTally.all}
+                overdue={waitingTally.overdue}
+              />
+            </>
           ) : null}
         </FindBar>
       ) : null}

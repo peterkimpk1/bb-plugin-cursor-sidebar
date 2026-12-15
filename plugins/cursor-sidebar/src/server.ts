@@ -153,6 +153,8 @@ const sidebarViewSchema = z
       // on runs started from Discord. Absent on an older view: shown.
       model: z.boolean().default(true),
       discord: z.boolean().default(true),
+      // The machine toggles beside the Inbox. Absent on an older view: shown.
+      machineToggles: z.boolean().default(true),
     }),
   })
   .strict();

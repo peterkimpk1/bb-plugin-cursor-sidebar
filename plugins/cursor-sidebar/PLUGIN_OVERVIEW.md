@@ -116,11 +116,12 @@ A row can show its project icon, a status glyph and a metadata line. When a chat
 | **Project order** | Manual, or by worst status then most recent use. Projects grouping only |
 | **Group order** | Updated or Default. Every grouping except Projects and None |
 | **Threads per group** | 5, 10, 20, 50 or All. 10 by default |
-| **Show** | Updated time, environment, branch, machine, the pull or merge request mark, provider icons and project icons |
+| **Show** | Updated time, model, environment, branch, machine, the machine toggles beside the Inbox, the pull or merge request mark, the Discord channel, provider icons and project icons |
 | **Status filter** | Needs your input, Failed, Unread, Working, Idle |
 | **Age filter** | Today, Yesterday, Last 7 days, Last 30 days, Older |
 | **Environment filter** | Which environments appear, including chats with none |
 | **PR / MR filter** | Draft, Open, Merged, Closed, No PR / MR. A row whose request is loading or can't be checked stays visible |
+| **Channel filter** | Which Discord channels appear, and runs not from Discord. A run's children follow its channel. Shown once a Discord channel is known |
 | **Expand All / Collapse All** | Every section and group |
 | **Mark All as Read** | Every loaded chat that is unread |
 

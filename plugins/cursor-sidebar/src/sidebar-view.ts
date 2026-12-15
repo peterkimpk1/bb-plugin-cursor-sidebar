@@ -125,6 +125,7 @@ export const DEFAULT_SIDEBAR_VIEW: SidebarView = {
     projectIcons: true,
     model: true,
     discord: true,
+    machineToggles: true,
   },
 };
 
@@ -331,6 +332,7 @@ export function coerceSidebarView(value: unknown): SidebarView {
       projectIcons: showFlag("projectIcons"),
       model: showFlag("model"),
       discord: showFlag("discord"),
+      machineToggles: showFlag("machineToggles"),
     },
   };
 }

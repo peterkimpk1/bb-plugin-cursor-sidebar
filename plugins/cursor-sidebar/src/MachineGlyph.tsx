@@ -5,9 +5,9 @@ import type { MachineKind } from "./machine";
  * Hugeicons has no Mac mini, so the Mini is a squat box with its status light;
  * the laptop is Hugeicons' Laptop.
  */
-export function MachineGlyph({ kind }: { kind: MachineKind }) {
+export function MachineGlyph({ kind, className = "cs-machine-glyph" }: { kind: MachineKind; className?: string }) {
   return (
-    <svg aria-hidden="true" data-machine={kind} className="cs-machine-glyph" viewBox="0 0 24 24" fill="none">
+    <svg aria-hidden="true" data-machine={kind} className={className} viewBox="0 0 24 24" fill="none">
       {kind === "mini" ? (
         <>
           <rect x="2.75" y="8.25" width="18.5" height="9" rx="2.75" stroke="currentColor" strokeWidth="1.75" />
