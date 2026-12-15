@@ -13,6 +13,7 @@ import {
 } from "./sidebar-view";
 import { rankTasks, taskQueryOf, type TaskCandidate } from "./task-match";
 import { createTaskSearch } from "./task-search";
+import { CLOUD_MACHINE_KEY, machineOfThread, sameTallies, tallyMachines } from "./machine";
 import { compactModelName, modelParts } from "./thread-run";
 import { shownKind, waitingCounts, waitingItems } from "./waiting";
 
@@ -305,4 +306,36 @@ test("the channel filter keeps a channel's runs and every descendant, and waits 
   assert.deepEqual(channelFilterPatch({ ...view, channelFilter: ["claudia", "gone", NOT_FROM_DISCORD_KEY] }, "astra", keys, true), { channelFilter: null });
   assert.equal(coerceSidebarView({ channelFilter: ["astra"] }).channelFilter?.join(), "astra");
   assert.equal(coerceSidebarView({}).channelFilter, null);
+});
+
+// The machine toggles: one per machine, in a fixed order, counting working threads.
+test("machine tallies group threads by host, keep the cloud as one, and hold a fixed order", () => {
+  const now = Date.now();
+  const mini = { id: "host-mini", name: "Peter’s Mac Mini" };
+  const laptop = { id: "host-mbp", name: "Peter’s MacBook Pro" };
+  const box = { id: "host-box", name: "build-box" };
+  const threads = [
+    thread("on-laptop", now, { host: laptop, status: "active" } as Partial<PluginSidebarThread>),
+    thread("in-cloud-a", now, { host: { id: "orb-1", name: "orb one" } }),
+    thread("on-box", now, { host: box }),
+    thread("on-mini-idle", now, { host: mini }),
+    thread("on-mini-running", now, { host: mini, indicator: "runtime" }),
+    thread("in-cloud-b", now, { host: { id: "orb-2", name: "orb two" }, indicator: "runtime" }),
+    thread("no-host", now),
+  ];
+  const cloud = new Set(["orb-1", "orb-2"]);
+  const working = (row: PluginSidebarThread) => row.indicator === "runtime" || (row as { status?: string }).status === "active";
+  const tallies = tallyMachines(threads, working, cloud);
+  assert.deepEqual(
+    tallies.map((tally) => [tally.key, tally.name, tally.kind, tally.working]),
+    [
+      ["host-mini", "Mac Mini", "mini", 1],
+      ["host-mbp", "MacBook Pro", "laptop", 1],
+      ["host-box", "build-box", null, 0],
+      [CLOUD_MACHINE_KEY, "Cloud", "cloud", 1],
+    ],
+  );
+  assert.equal(machineOfThread(threads[6]!, cloud), null);
+  assert.ok(sameTallies(tallies, tallyMachines([...threads].reverse(), working, cloud)));
+  assert.ok(!sameTallies(tallies, tallyMachines(threads.slice(1), working, cloud)));
 });

@@ -1,6 +1,8 @@
 import { useEffect, useRef, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { MachineGlyph } from "./MachineGlyph";
+import type { MachineTally } from "./machine";
 
 /** True when a key press belongs to a text field, so "/" must type a slash there. */
 function typingIn(target: EventTarget | null): boolean {
@@ -141,5 +143,64 @@ export function InboxToggle({
         </span>
       ) : null}
     </button>
+  );
+}
+
+/**
+ * One toggle per machine the list's threads run on, beside the Inbox: the Mac
+ * mini and laptop as glyphs, the cloud as a cloud, any other host by its
+ * initial, each with how many threads are working there. Pressing one fades
+ * the other machines' rows; pressing it again shows every machine. Drawn only
+ * when the threads run on more than one machine.
+ */
+export function MachineToggles({
+  machines,
+  focus,
+  onFocus,
+  height,
+}: {
+  machines: readonly MachineTally[];
+  focus: string | null;
+  onFocus: (key: string | null) => void;
+  /** bb's control size, in the browser's header row. */
+  height?: number;
+}) {
+  if (machines.length < 2) return null;
+  return (
+    <div role="group" aria-label="Machines" data-machine-toggles="" className="flex shrink-0 items-center gap-0.5">
+      {machines.map((machine) => {
+        const pressed = focus === machine.key;
+        const working = machine.working === 0 ? "nothing working" : `${machine.working} working`;
+        const label = `${machine.name}: ${working}. ${pressed ? "Show every machine" : "Fade the other machines"}`;
+        return (
+          <button
+            key={machine.key}
+            type="button"
+            aria-pressed={pressed}
+            aria-label={label}
+            title={label}
+            data-machine-toggle={machine.key}
+            onClick={() => onFocus(pressed ? null : machine.key)}
+            style={height === undefined ? undefined : { height }}
+            className={cn(
+              "cs-machine-toggle flex h-7 shrink-0 items-center gap-1 rounded-md text-xs font-medium tabular-nums transition-colors duration-150 ease-out motion-reduce:transition-none max-md:h-9 pointer-coarse:h-9",
+              "focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-sidebar-ring",
+              pressed
+                ? "bg-sidebar-accent text-sidebar-foreground"
+                : "text-[color:var(--bbs-text-secondary)] hover:bg-sidebar-accent/60 hover:text-sidebar-foreground/90",
+            )}
+          >
+            {machine.kind === "mini" || machine.kind === "laptop" ? (
+              <MachineGlyph kind={machine.kind} className="cs-nav-icon" />
+            ) : machine.kind === "cloud" ? (
+              <Icon name="Cloud" aria-hidden="true" className="cs-nav-icon" />
+            ) : (
+              <span aria-hidden="true">{machine.name.slice(0, 1).toUpperCase()}</span>
+            )}
+            {machine.working > 0 ? <span aria-hidden="true">{machine.working}</span> : null}
+          </button>
+        );
+      })}
+    </div>
   );
 }

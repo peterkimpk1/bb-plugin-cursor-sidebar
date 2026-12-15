@@ -7,8 +7,15 @@ import {
 } from "@get-bb/plugin-sdk/app";
 import { useLayoutEffect, useRef, useState, type RefObject } from "react";
 import { cn } from "@/lib/utils";
-import { FindBar, InboxToggle } from "./FindBar";
-import { setFindQuery, toggleInbox, useFindChrome, useFindChromeMount } from "./find-chrome";
+import { FindBar, InboxToggle, MachineToggles } from "./FindBar";
+import {
+  focusedMachine,
+  setFindQuery,
+  setMachineFocus,
+  toggleInbox,
+  useFindChrome,
+  useFindChromeMount,
+} from "./find-chrome";
 import { NavigationNotice } from "./NavigationNotice";
 
 const MENU_ITEM =
@@ -39,11 +46,11 @@ function useOwnsHeaderRow(root: RefObject<HTMLElement | null>): boolean {
 
 /**
  * The header row. When bb gives it the whole row (the desktop app), it holds
- * Find and the Inbox toggle on the rows' grid, the same as above the list, so
- * the row is not left empty. In the browser bb insets the row past its sidebar
- * toggle, where Find could not share the rows' columns, so the row holds the
- * Inbox toggle at bb's control size beside back/forward and Find stays above
- * the list. With another plugin's thread list nothing here could answer Find
+ * Find, the machine toggles and the Inbox toggle on the rows' grid, the same
+ * as above the list, so the row is not left empty. In the browser bb insets
+ * the row past its sidebar toggle, where Find could not share the rows'
+ * columns, so the row holds the machine and Inbox toggles at bb's control size
+ * beside back/forward and Find stays above the list. With another plugin's thread list nothing here could answer Find
  * or the Inbox, so the row holds bb's own Search threads button instead.
  */
 export function CompactNavigationHeader({ controlSize }: ExperimentalSidebarHeaderProps) {
@@ -73,17 +80,21 @@ export function CompactNavigationHeader({ controlSize }: ExperimentalSidebarHead
       </div>
     );
   }
+  const height = ownsRow ? undefined : controlSize;
   const inbox = (
-    <InboxToggle
-      on={chrome.inboxOn && chrome.query.trim() === ""}
-      onChange={toggleInbox}
-      count={chrome.waiting}
-      overdue={chrome.overdue}
-      height={ownsRow ? undefined : controlSize}
-    />
+    <>
+      <MachineToggles machines={chrome.machines} focus={focusedMachine(chrome)} onFocus={setMachineFocus} height={height} />
+      <InboxToggle
+        on={chrome.inboxOn && chrome.query.trim() === ""}
+        onChange={toggleInbox}
+        count={chrome.waiting}
+        overdue={chrome.overdue}
+        height={height}
+      />
+    </>
   );
   return (
-    <div ref={root} className={cn("w-full min-w-0", !ownsRow && "flex items-center justify-end")}>
+    <div ref={root} className={cn("w-full min-w-0", !ownsRow && "flex items-center justify-end gap-0.5")}>
       {ownsRow ? (
         <FindBar query={chrome.query} onChange={setFindQuery}>
           {inbox}

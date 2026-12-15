@@ -115,8 +115,27 @@ html.dark {
   padding-left: var(--cs-row-pad-r);
   padding-right: var(--cs-row-pad-r);
 }
-[data-testid="app-sidebar-top-reserve-row"] [data-inbox-toggle][aria-pressed="true"] {
+[data-testid="app-sidebar-top-reserve-row"] :is([data-inbox-toggle], [data-machine-toggle])[aria-pressed="true"] {
   color: var(--bbs-text-primary);
+}
+.cs-machine-toggle {
+  padding-left: var(--cs-row-pad-r);
+  padding-right: var(--cs-row-pad-r);
+}
+/* Rows on other machines while one machine is focused. */
+[data-thread-row] {
+  transition: opacity 160ms ease-out;
+}
+[data-thread-row].cs-row-dimmed {
+  opacity: 0.32;
+}
+[data-thread-row].cs-row-dimmed:is(:hover, :focus-within) {
+  opacity: 0.75;
+}
+@media (prefers-reduced-motion: reduce) {
+  [data-thread-row] {
+    transition: none;
+  }
 }
 [data-cursor-sidebar-root] .cs-nest-line {
   left: var(--cs-text-x);
