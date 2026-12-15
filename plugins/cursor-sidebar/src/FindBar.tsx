@@ -1,4 +1,4 @@
-import { useEffect, useRef, type ReactNode } from "react";
+import { useEffect, useRef, type CSSProperties, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 
@@ -9,19 +9,26 @@ function typingIn(target: EventTarget | null): boolean {
 }
 
 /**
- * The row above the list: Find, then whatever sits beside it (the Inbox). It
- * sits on the rows' grid: its icon on their icon column, its text on their
+ * Find, then whatever sits beside it (the Inbox). In the sidebar's header row
+ * it fills the space between bb's own controls at their size; above the list
+ * it sits on the rows' grid: its icon on their icon column, its text on their
  * text column, and the Inbox's mark on their trailing edge. While
  * Find holds a query, the list below shows the matches instead of its own
  * list. "/" focuses it from anywhere outside a text field, and Escape clears it.
  */
 export function FindBar({
+  placement,
   query,
   onChange,
+  height,
   children,
 }: {
+  /** "header" fills the sidebar's header row; "list" sits on the rows' grid above the list. */
+  placement: "header" | "list";
   query: string;
   onChange: (query: string) => void;
+  /** The header row's control size, so Find matches bb's own buttons there. */
+  height?: number;
   children?: ReactNode;
 }) {
   const input = useRef<HTMLInputElement>(null);
@@ -38,7 +45,11 @@ export function FindBar({
   }, []);
 
   return (
-    <div className="cs-row-inset flex items-center gap-1 pb-1 pt-1" data-find-bar="">
+    <div
+      className={cn("flex items-center gap-1", placement === "list" ? "cs-row-inset pb-1 pt-1" : "cs-find--header w-full min-w-0")}
+      data-find-bar={placement}
+      style={height === undefined ? undefined : ({ "--cs-find-height": `${height}px` } as CSSProperties)}
+    >
       <div className="relative min-w-0 flex-1">
         <Icon
           name="Search"

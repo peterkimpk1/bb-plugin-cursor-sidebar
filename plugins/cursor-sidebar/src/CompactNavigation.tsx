@@ -6,6 +6,8 @@ import {
   type ExperimentalSidebarHeaderProps,
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
+import { FindBar, InboxToggle } from "./FindBar";
+import { setFindQuery, toggleInbox, useFindChrome, useFindChromeMount } from "./find-chrome";
 import { NavigationNotice } from "./NavigationNotice";
 
 const MENU_ITEM =
@@ -16,15 +18,50 @@ export function CompactNavigation() {
   return <NavigationNotice layout="Compact" />;
 }
 
+const SEARCH_BUTTON_CLASS =
+  "inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
+
 /**
- * The header row draws nothing of its own. BB's sidebar toggle and its
- * back/forward buttons sit in their fixed overlay, and Find, above this
- * plugin's thread list, is the sidebar's search; a header search beside it
- * would be a second one. BB's thread search, which also reaches archived
- * threads and works beside any thread list, sits in the Plugins menu below.
+ * The header row, between bb's sidebar toggle and its back/forward buttons,
+ * which sit in their fixed overlay. bb keeps the row in every layout, so it
+ * holds Find and the Inbox toggle at bb's control size rather than standing
+ * empty above the list. With another plugin's thread list, nothing here could
+ * answer Find, so the row holds bb's own Search threads button instead.
  */
-export function CompactNavigationHeader(_props: ExperimentalSidebarHeaderProps) {
-  return <div className="flex w-full min-w-0 items-center gap-1" />;
+export function CompactNavigationHeader({ controlSize }: ExperimentalSidebarHeaderProps) {
+  useFindChromeMount("headers");
+  const chrome = useFindChrome();
+  const state = useSidebarNavigation();
+  if (chrome.lists === 0) {
+    const search = state.items.find((item) => item.action.kind === "search-threads");
+    if (search === undefined) return <div className="flex w-full min-w-0 items-center" />;
+    return (
+      <div className="flex w-full min-w-0 items-center">
+        <button
+          type="button"
+          aria-label={search.label}
+          title={search.label}
+          aria-keyshortcuts={search.shortcut?.ariaKeyShortcuts}
+          disabled={search.isDisabled}
+          className={SEARCH_BUTTON_CLASS}
+          style={{ width: controlSize, height: controlSize }}
+          onClick={() => state.actions.activate(search.id, { target: "current" })}
+        >
+          <Icon name="Search" className="size-3.5" aria-hidden="true" />
+        </button>
+      </div>
+    );
+  }
+  return (
+    <FindBar placement="header" query={chrome.query} onChange={setFindQuery} height={controlSize}>
+      <InboxToggle
+        on={chrome.inboxOn && chrome.query.trim() === ""}
+        onChange={toggleInbox}
+        count={chrome.waiting}
+        overdue={chrome.overdue}
+      />
+    </FindBar>
+  );
 }
 
 /**

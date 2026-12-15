@@ -9,12 +9,17 @@ import { SectionDivider } from "./SectionDivider";
 import { Drawer } from "./Drawer";
 import { ShowMoreButton } from "./ShowMoreButton";
 import { ShelfList, type TreeContext } from "./ThreadTree";
+import { useDiscordChannels } from "./useDiscordChannels";
 
 const ARCHIVED_LIFECYCLES = ["archived"] as const;
 const ARCHIVED_SECTION_ID = "activity-archived";
 const NOTE = "cs-row-note py-2 text-xs text-[color:var(--bbs-text-secondary)]";
 
-export type ArchivedFilter = (threads: readonly PluginSidebarThread[]) => PluginSidebarThread[];
+/** The list's filters, given the archived rows and the Discord channels looked up for them. */
+export type ArchivedFilter = (
+  threads: readonly PluginSidebarThread[],
+  channels: ReadonlyMap<string, string>,
+) => PluginSidebarThread[];
 
 export function ArchivedSection({ ctx, filter }: { ctx: TreeContext; filter: ArchivedFilter }) {
   const open = ctx.expandedActivity.has(ACTIVITY_ARCHIVED_KEY);
@@ -35,6 +40,8 @@ function ArchivedThreads({ ctx, filter }: { ctx: TreeContext; filter: ArchivedFi
   const { threads, experimental_archived: archive } = useSidebarThreads({
     experimental_lifecycles: ARCHIVED_LIFECYCLES,
   });
+  // Archived Discord runs are asked about here: the list asks only about live ones.
+  const channels = useDiscordChannels(threads);
   const pageSize = threadsPerGroupPage(ctx.view.threadsPerGroup);
   const [pages, setPages] = useState(1);
   const [lastPageSize, setLastPageSize] = useState(pageSize);
@@ -43,24 +50,26 @@ function ArchivedThreads({ ctx, filter }: { ctx: TreeContext; filter: ArchivedFi
     setPages(1);
   }
   const { section, families } = useMemo(() => {
-    const pooled = buildArchivedSection(filter(archivedMembers(threads)), ARCHIVED_SECTION_ID, archivedNewestFirst);
+    const pooled = buildArchivedSection(filter(archivedMembers(threads), channels), ARCHIVED_SECTION_ID, archivedNewestFirst);
     const chunks: string[][] = [];
     for (const row of flattenShelf(pooled, "settled")) {
       if (row.depth === 0 || chunks.length === 0) chunks.push([row.thread.id]);
       else chunks[chunks.length - 1]!.push(row.thread.id);
     }
     return { section: pooled, families: chunks };
-  }, [threads, filter]);
+  }, [threads, filter, channels]);
   const limit = pages * pageSize;
   const keepIds = useMemo(() => new Set(families.slice(0, limit).flat()), [families, limit]);
   const archivedCtx = useMemo<TreeContext>(
     () => ({
       ...ctx,
+      // Archived Discord runs draw their channel mark from their own lookup.
+      discordChannels: channels.size === 0 ? ctx.discordChannels : new Map([...(ctx.discordChannels ?? []), ...channels]),
       canDragThreads: false,
       onThreadDragStart: () => undefined,
       onThreadDragPickUp: () => undefined,
     }),
-    [ctx],
+    [channels, ctx],
   );
   const needsMore = archive !== null && families.length < limit && archive.hasNextPage;
   const fetching = archive?.isFetchingNextPage ?? false;

@@ -99,6 +99,8 @@ import {
   ordinaryThreadStatus,
   viewHasActiveFilters,
   projectFilterOptions,
+  channelFilterOptions,
+  channelOfThread,
   projectKeyOf,
   threadsPerGroupPage,
   unreadOrdinaryThreadIds,
@@ -143,8 +145,9 @@ import { shortMachineName } from "./machine";
 import { useBots } from "./useBots";
 import { useDecisions } from "./useDecisions";
 import { useDiscordChannels } from "./useDiscordChannels";
+import { DISCORD_PLUGIN_ID } from "./owner-plugins";
 import { useTaskSearch } from "./useTaskSearch";
-import { useWindowFlag } from "./window-flag";
+import { publishWaiting, setFindQuery, toggleInbox, useFindChrome, useFindChromeMount } from "./find-chrome";
 import { waitingCounts, waitingItems } from "./waiting";
 
 
@@ -579,11 +582,25 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     (thread: PluginSidebarThread): ViewPrFilter | undefined => threadFilterState(thread, prStatus),
     [prStatus],
   );
+  // The Discord channel a run, or the run it descends from, was started in.
+  // The walk starts from the raw row: workspace nesting gives projected rows
+  // a parent that is not the real one.
+  const channelOf = useCallback(
+    (thread: PluginSidebarThread): string | null | undefined =>
+      channelOfThread(
+        rawById.get(thread.id) ?? thread,
+        (id) => discordChannels.get(id),
+        (id) => rawById.get(id),
+        DISCORD_PLUGIN_ID,
+      ),
+    [discordChannels, rawById],
+  );
   const viewVisible = useMemo(
     () =>
       filterOrdinaryThreads(visible, view, {
         now,
         prStateOf,
+        channelOf,
         familyFacts,
         primaryHostId,
         cloudHostIds,
@@ -592,22 +609,34 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
           return pinnedFamilyRoots.has(root) || root === activeFamilyRoot;
         },
       }),
-    [activeFamilyRoot, familyFacts, familyRootOfId, now, pinnedFamilyRoots, prStateOf, visible, view, primaryHostId, cloudHostIds],
+    [activeFamilyRoot, channelOf, familyFacts, familyRootOfId, now, pinnedFamilyRoots, prStateOf, visible, view, primaryHostId, cloudHostIds],
   );
   const projectBoards = useMemo(
     () => activeProjectBoards(liveProjectBoards, viewVisible, familyRootOfId),
     [familyRootOfId, liveProjectBoards, viewVisible],
   );
+  // Archived runs resolve their channel among the archived rows, then the
+  // live ones (an archived child of a live run), with the channels the
+  // Archived section looked up for them.
   const filterArchived = useCallback(
-    (threads: readonly PluginSidebarThread[]) =>
-      filterOrdinaryThreads(threads, view, {
+    (threads: readonly PluginSidebarThread[], archivedChannels: ReadonlyMap<string, string>) => {
+      const byId = new Map(threads.map((thread) => [thread.id, thread]));
+      return filterOrdinaryThreads(threads, view, {
         now,
         prStateOf,
+        channelOf: (thread) =>
+          channelOfThread(
+            thread,
+            (id) => archivedChannels.get(id) ?? discordChannels.get(id),
+            (id) => byId.get(id) ?? rawById.get(id),
+            DISCORD_PLUGIN_ID,
+          ),
         primaryHostId,
         cloudHostIds,
         bypass: (thread) => thread.id === activeThreadId,
-      }),
-    [activeThreadId, cloudHostIds, now, prStateOf, primaryHostId, view],
+      });
+    },
+    [activeThreadId, cloudHostIds, discordChannels, now, prStateOf, primaryHostId, rawById, view],
   );
   const viewEnvironmentOptions = useMemo(
     () => environmentFilterOptions(visible, { familyFacts, primaryHostId, cloudHostIds }),
@@ -616,6 +645,10 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   const viewProjectOptions = useMemo(
     () => projectFilterOptions(visible, nativeProjects, view.projectFilter),
     [nativeProjects, visible, view.projectFilter],
+  );
+  const viewChannelOptions = useMemo(
+    () => channelFilterOptions(discordChannels.values(), view.channelFilter),
+    [discordChannels, view.channelFilter],
   );
   const unreadOrdinary = useMemo(
     () => unreadOrdinaryThreadIds(visible),
@@ -1249,8 +1282,21 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     [botNameOf, parentTitleOf, projectNameOf],
   );
 
+  // "#astra" for a run started from that Discord channel, or one of its children.
+  const channelLabelOf = useCallback(
+    (thread: PluginSidebarThread): string | null => {
+      const channel = channelOf(thread);
+      return typeof channel === "string" ? `#${channel}` : null;
+    },
+    [channelOf],
+  );
+
   // Find: threads matched on the words a row shows, and BB Tasks by key, code or title.
-  const [query, setQuery] = useState("");
+  // Find and the Inbox toggle sit in the header row when this plugin draws it,
+  // so their state lives in a window-wide store both read.
+  useFindChromeMount("lists");
+  const chrome = useFindChrome();
+  const { query, inboxOn } = chrome;
   const searching = query.trim().length > 0;
   const foundThreads = useMemo(
     () =>
@@ -1266,21 +1312,22 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
               parentTitleOf(thread),
               shortMachineName(native.host?.name),
               native.environment?.branchName,
+              channelLabelOf(native),
             ];
           })
         : { threads: [], more: 0 },
-    [botNameOf, parentTitleOf, projectNameOf, query, rawById, searching, visible],
+    [botNameOf, channelLabelOf, parentTitleOf, projectNameOf, query, rawById, searching, visible],
   );
   const foundTasks = useTaskSearch(query);
 
   // The Inbox: what waits on you, by the action it needs.
-  const [inboxOn, setInboxOn] = useWindowFlag("bb-plugin-cursor-sidebar:inbox:v1");
   const decisions = useDecisions(inboxOn);
   const waiting = useMemo(
     () => waitingItems(visible, decisions.state.status === "ready" ? decisions.state.projects : []),
     [decisions.state, visible],
   );
   const waitingTally = useMemo(() => waitingCounts(waiting), [waiting]);
+  useEffect(() => publishWaiting(waitingTally.all, waitingTally.overdue), [waitingTally.all, waitingTally.overdue]);
   const openThread = useCallback(
     (threadId: string) => {
       actions.open(threadId);
@@ -1627,6 +1674,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
       onUpdate={sidebarView.update}
       environmentOptions={viewEnvironmentOptions}
       projectOptions={viewProjectOptions}
+      channelOptions={viewChannelOptions}
       anyCollapsed={anyCollapsed}
       onExpandAll={expandAll}
       onCollapseAll={collapseAll}
@@ -1649,17 +1697,16 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
         iconFor={projectIcons.iconFor}
       />
       <SidebarViewSyncNotice sync={sidebarView.sync} onRetry={sidebarView.retry} />
-      <FindBar query={query} onChange={setQuery}>
-        <InboxToggle
-          on={inboxOn && !searching}
-          onChange={(on) => {
-            setInboxOn(on);
-            if (on) setQuery("");
-          }}
-          count={waitingTally.all}
-          overdue={waitingTally.overdue}
-        />
-      </FindBar>
+      {chrome.headers === 0 ? (
+        <FindBar placement="list" query={query} onChange={setFindQuery}>
+          <InboxToggle
+            on={inboxOn && !searching}
+            onChange={toggleInbox}
+            count={waitingTally.all}
+            overdue={waitingTally.overdue}
+          />
+        </FindBar>
+      ) : null}
       {creatingProject ? (
         <NewProjectDialog
           repos={nativeProjects.filter((project) => !project.isPersonal).map((project) => ({ id: project.id, name: project.name }))}

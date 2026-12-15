@@ -114,6 +114,7 @@ export const DEFAULT_SIDEBAR_VIEW: SidebarView = {
   environmentFilter: null,
   projectFilter: null,
   prFilter: null,
+  channelFilter: null,
   show: {
     updated: true,
     environment: true,
@@ -230,10 +231,11 @@ export function coerceEnvironmentFilter(raw: unknown): string[] | null {
 }
 
 /**
- * `null` is "all projects"; an array selects a subset and an empty array is
- * "none". An array that named values but kept none of them falls back to all.
+ * A project or channel filter. `null` is "all"; an array selects a subset and
+ * an empty array is "none". An array that named values but kept none of them
+ * falls back to all.
  */
-function coerceProjectFilter(raw: unknown): string[] | null {
+function coerceKeyFilter(raw: unknown): string[] | null {
   if (raw === null || raw === undefined) return null;
   if (!Array.isArray(raw)) return null;
   const valid = raw.filter(
@@ -278,6 +280,10 @@ export function coerceSidebarView(value: unknown): SidebarView {
         DEFAULT_SIDEBAR_VIEW.projectFilter === null
           ? null
           : [...DEFAULT_SIDEBAR_VIEW.projectFilter],
+      channelFilter:
+        DEFAULT_SIDEBAR_VIEW.channelFilter === null
+          ? null
+          : [...DEFAULT_SIDEBAR_VIEW.channelFilter],
       show: { ...DEFAULT_SIDEBAR_VIEW.show },
     };
   }
@@ -310,8 +316,9 @@ export function coerceSidebarView(value: unknown): SidebarView {
     statusFilter: coerceStatusFilter(raw.statusFilter),
     ageFilter: coerceAgeFilter(raw.ageFilter),
     environmentFilter: coerceEnvironmentFilter(raw.environmentFilter),
-    projectFilter: coerceProjectFilter(raw.projectFilter),
+    projectFilter: coerceKeyFilter(raw.projectFilter),
     prFilter: coercePrFilter(raw.prFilter),
+    channelFilter: coerceKeyFilter(raw.channelFilter),
     show: {
       updated: showFlag("updated"),
       environment: showFlag("environment"),
@@ -609,6 +616,11 @@ export function activitySectionOf(aggregate: FamilyAggregate): ActivitySection {
 export interface OrdinaryFilterFacts {
   /** A thread's pull request state, or undefined while it is unknown (never filtered out). */
   prStateOf?: ((thread: PluginSidebarThread) => ViewPrFilter | undefined) | undefined;
+  /**
+   * The Discord channel a thread belongs to (see `channelOfThread`): a name,
+   * null for none, or undefined while it is unknown (never filtered out).
+   */
+  channelOf?: ((thread: PluginSidebarThread) => string | null | undefined) | undefined;
   /** Pinned or current family: shown with an explanation, never filtered out. */
   bypass: (thread: PluginSidebarThread) => boolean;
   /** Current time for the calendar age buckets. */
@@ -699,6 +711,13 @@ export function filterOrdinaryThreads(
   };
   const environmentFilter = view.environmentFilter;
   const machineOf = environmentFilter === null ? null : familyMachineGroups(threads, facts);
+  const channelFilter = view.channelFilter;
+  const channelOf = facts.channelOf;
+  const channelAllowed = (thread: PluginSidebarThread): boolean => {
+    if (channelFilter === null || channelOf === undefined) return true;
+    const channel = channelOf(thread);
+    return channel === undefined || channelFilter.includes(channel ?? NOT_FROM_DISCORD_KEY);
+  };
   const keep = new Set<string>();
   const matches = new Set<string>();
   for (const thread of threads) {
@@ -710,6 +729,7 @@ export function filterOrdinaryThreads(
     if (!ageAllowed(thread)) continue;
     if (machineOf !== null && !environmentFilter!.includes(machineOf(thread).key)) continue;
     if (!projectAllowed(view.projectFilter, thread)) continue;
+    if (!channelAllowed(thread)) continue;
     if (view.prFilter !== null) {
       const state = facts.prStateOf?.(thread);
       if (state !== undefined && !view.prFilter.includes(state)) continue;
@@ -737,7 +757,8 @@ export function viewHasActiveFilters(view: SidebarView): boolean {
     view.statusFilter.length < VIEW_STATUS_FILTERS.length ||
     view.ageFilter.length < VIEW_AGE_FILTERS.length ||
     view.environmentFilter !== null ||
-    view.projectFilter !== null
+    view.projectFilter !== null ||
+    view.channelFilter !== null
   );
 }
 
@@ -837,6 +858,75 @@ export function allPrFilterPatch(on: boolean): Partial<SidebarView> {
 /** The project-filter patch for the All/None controls. */
 export function allProjectFilterPatch(on: boolean): Partial<SidebarView> {
   return { projectFilter: on ? null : [] };
+}
+
+/** The channel filter's key for runs not started from Discord. */
+export const NOT_FROM_DISCORD_KEY = "__not_discord__";
+
+/**
+ * The Discord channel a thread belongs to: the channel of the run Discord
+ * started it from, or of the nearest ancestor that run is, walking the real
+ * parent chain, so a child in another project or home still counts. Null when
+ * no ancestor came from Discord; undefined while a Discord run's channel has
+ * not come back yet, or when the chain reaches a parent that is not loaded.
+ */
+export function channelOfThread(
+  thread: PluginSidebarThread,
+  channelById: (threadId: string) => string | undefined,
+  threadById: (threadId: string) => PluginSidebarThread | undefined,
+  discordPluginId: string,
+): string | null | undefined {
+  const seen = new Set<string>();
+  let cursor: PluginSidebarThread | undefined = thread;
+  while (cursor !== undefined && !seen.has(cursor.id)) {
+    seen.add(cursor.id);
+    const channel = channelById(cursor.id);
+    if (channel !== undefined) return channel;
+    if (cursor.originPluginId === discordPluginId) return undefined;
+    if (!cursor.parentThreadId) return null;
+    cursor = threadById(cursor.parentThreadId);
+    if (cursor === undefined) return undefined;
+  }
+  return null;
+}
+
+/**
+ * The channel-filter patch one checkbox produces. `null` means every channel;
+ * selecting every listed key collapses back to `null`, and clearing them is a
+ * real "none".
+ */
+export function channelFilterPatch(
+  view: SidebarView,
+  key: string,
+  keys: readonly string[],
+  on: boolean,
+): Partial<SidebarView> {
+  const selected = view.channelFilter === null ? [...keys] : view.channelFilter;
+  const next = on ? [...new Set([...selected, key])] : selected.filter((entry) => entry !== key);
+  const coversAll = keys.length > 0 && keys.every((entry) => next.includes(entry));
+  return { channelFilter: coversAll ? null : next };
+}
+
+/** The channel-filter patch for the All/None controls. */
+export function allChannelFilterPatch(on: boolean): Partial<SidebarView> {
+  return { channelFilter: on ? null : [] };
+}
+
+/**
+ * The channel filter's choices: each Discord channel a loaded run came from,
+ * by name, then "Not from Discord". A channel the saved filter names but no
+ * loaded run has is kept, so the filter can always be cleared.
+ */
+export function channelFilterOptions(
+  channels: Iterable<string>,
+  selected: readonly string[] | null = null,
+): ProjectIdentity[] {
+  const names = new Set(channels);
+  for (const key of selected ?? []) if (key !== NOT_FROM_DISCORD_KEY) names.add(key);
+  return [
+    ...[...names].sort((left, right) => left.localeCompare(right)).map((name) => ({ id: name, label: `#${name}` })),
+    { id: NOT_FROM_DISCORD_KEY, label: "Not from Discord" },
+  ];
 }
 
 /** One home's data needed to enumerate its real collapsible targets. */

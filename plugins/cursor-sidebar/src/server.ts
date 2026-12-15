@@ -132,6 +132,13 @@ const sidebarViewSchema = z
       .nullable()
       .default(null),
     prFilter: z.array(viewPrFilterSchema).max(5).nullable().default(null),
+    // Discord channels to show ("astra", or "__not_discord__" for runs not
+    // started from Discord). Absent on an older view: every channel.
+    channelFilter: z
+      .array(z.string().trim().min(1).max(200))
+      .max(200)
+      .nullable()
+      .default(null),
     show: z.object({
       updated: z.boolean(),
       environment: z.boolean(),

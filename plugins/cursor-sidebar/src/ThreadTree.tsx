@@ -72,6 +72,7 @@ import {
   pageGroupRows,
 } from "./conversations";
 import { ShowMoreButton } from "./ShowMoreButton";
+import { nestDepth, nestStyle } from "./nest";
 import { statusSourceForGroup, threadDisplayTitle } from "./inbox";
 import { resolveRowStatus, THREAD_STATUS_LABEL, type ThreadStatusKind } from "./status";
 import { ThreadHoverCard, type ThreadHoverFact } from "./ThreadHoverCard";
@@ -422,6 +423,7 @@ export function ShelfList({
                 pageSize={pageSize}
                 onShowMore={() => bumpChildPage(more.parentId)}
                 ariaLabel={`Show ${Math.min(pageSize, more.remaining)} more child threads`}
+                depth={row.depth}
               />
             </li>
           ) : null}
@@ -985,11 +987,8 @@ export function ThreadRow({
       ) : null}
       {ctx.view.show.pr ? <PullRequestMark environmentId={thread.environment?.id ?? null} branch={thread.environment?.branchName ?? null} threadId={thread.id} /> : null}
       {ctx.view.show.providerIcons && native.providerId ? <ProviderMark providerId={native.providerId} /> : null}
-      {isChild ? (
-        <span role="img" aria-label={childLabel} title={childLabel} className="cs-row-hint cs-child-hint pointer-events-none flex size-3.5 shrink-0 items-center justify-center">
-          <Icon name="CornerDownRight" aria-hidden="true" className="size-3" />
-        </span>
-      ) : null}
+      {/* A nested child shows it by its indent; the parent is named for screen readers. */}
+      {isChild ? <span className="sr-only">{childLabel}</span> : null}
     </>
   );
 
@@ -1069,6 +1068,8 @@ export function ThreadRow({
         <div
           data-thread-row=""
           data-thread-row-id={thread.id}
+          data-depth={nestDepth(depth)}
+          style={nestStyle(depth)}
           data-thread-shelf={shelf}
           data-reorder-id={thread.id}
           data-reorder-kind="thread"
