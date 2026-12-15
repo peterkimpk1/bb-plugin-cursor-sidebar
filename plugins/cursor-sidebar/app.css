@@ -125,6 +125,17 @@ html.dark {
 [data-cursor-sidebar-root] .cs-nest-line {
   left: var(--cs-text-x);
 }
+/* A child nests one icon-and-gap step per level (--cs-depth, at most 4), so
+   its status icon sits under its parent's title. */
+:root {
+  --cs-indent: calc(var(--cs-icon) + var(--cs-icon-gap));
+}
+.cs-row[data-depth] {
+  padding-left: calc(var(--cs-row-gutter-l) + var(--cs-depth) * var(--cs-indent));
+}
+[data-cursor-sidebar-root] [data-depth] .cs-nest-line {
+  left: calc(var(--cs-text-x) + var(--cs-depth) * var(--cs-indent));
+}
 
 /* The plugin owns scrolling; the host's reserved gutter adds an extra right inset. */
 [data-sidebar="content"]:has([data-cursor-sidebar-root]) {
