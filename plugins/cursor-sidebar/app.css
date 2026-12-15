@@ -68,6 +68,19 @@ html.dark {
   width: var(--cs-icon);
   height: var(--cs-icon);
 }
+/* Find sits on the rows' grid; the input's 1px border is inside its box. */
+.cs-find-icon {
+  left: var(--cs-row-gutter-l);
+  width: var(--cs-icon);
+  height: var(--cs-icon);
+}
+.cs-find-input {
+  padding-left: calc(var(--cs-text-x) - 1px);
+}
+.cs-inbox-toggle {
+  padding-left: var(--cs-row-pad-r);
+  padding-right: var(--cs-row-gutter-r);
+}
 [data-cursor-sidebar-root] .cs-nest-line {
   left: var(--cs-text-x);
 }
