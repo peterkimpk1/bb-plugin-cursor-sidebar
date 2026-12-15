@@ -798,9 +798,10 @@ export function ThreadRow({
     ctx.view.show.host && !hideGroupedHost && cloudHostName === null ? machineKind(hostName) : null;
   const machineName = machineType === null ? null : shortMachineName(hostName);
   const shownLocation = machineType === null && !hideGroupedHost ? location ?? null : null;
-  // A focused machine fades the rows that run elsewhere.
-  const dimmed =
-    ctx.machineFocus != null && ctx.machineKeyOf !== undefined && ctx.machineKeyOf(native) !== ctx.machineFocus;
+  // A focused machine fades the rows known to run elsewhere. The open row and a
+  // row with no machine yet (still provisioning) stay at full strength.
+  const rowMachine = ctx.machineKeyOf?.(native) ?? null;
+  const dimmed = ctx.machineFocus != null && !isActive && rowMachine !== null && rowMachine !== ctx.machineFocus;
   // Line two leads with the model the thread last ran ("Opus 5.5 high"). While
   // a turn runs, the age slot counts how long it has been going.
   const running = isRunningTurn(thread);

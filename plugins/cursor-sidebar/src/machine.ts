@@ -91,3 +91,12 @@ export function sameTallies(a: readonly MachineTally[], b: readonly MachineTally
     })
   );
 }
+
+/**
+ * The focus the machine toggles can still show: a machine among two or more
+ * listed, the same rule the toggles draw on. Otherwise null, so a fade never
+ * outlives the toggle that would lift it.
+ */
+export function keptMachineFocus(focus: string | null, machines: readonly MachineTally[]): string | null {
+  return focus !== null && machines.length >= 2 && machines.some((machine) => machine.key === focus) ? focus : null;
+}

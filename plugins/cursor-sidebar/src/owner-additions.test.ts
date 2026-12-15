@@ -13,7 +13,7 @@ import {
 } from "./sidebar-view";
 import { rankTasks, taskQueryOf, type TaskCandidate } from "./task-match";
 import { createTaskSearch } from "./task-search";
-import { CLOUD_MACHINE_KEY, machineOfThread, sameTallies, tallyMachines } from "./machine";
+import { CLOUD_MACHINE_KEY, keptMachineFocus, machineOfThread, sameTallies, tallyMachines } from "./machine";
 import { compactModelName, modelParts } from "./thread-run";
 import { shownKind, waitingCounts, waitingItems } from "./waiting";
 
@@ -338,6 +338,11 @@ test("machine tallies group threads by host, keep the cloud as one, and hold a f
   assert.equal(machineOfThread(threads[6]!, cloud), null);
   assert.ok(sameTallies(tallies, tallyMachines([...threads].reverse(), working, cloud)));
   assert.ok(!sameTallies(tallies, tallyMachines(threads.slice(1), working, cloud)));
+  // A focus lasts only while its toggle is drawn: two or more machines, its own among them.
+  assert.equal(keptMachineFocus("host-mini", tallies), "host-mini");
+  assert.equal(keptMachineFocus("host-gone", tallies), null);
+  assert.equal(keptMachineFocus("host-mini", tallies.slice(0, 1)), null);
+  assert.equal(keptMachineFocus(null, tallies), null);
   // Show > Machine toggles: on for a view saved before the switch existed, off once turned off.
   assert.equal(coerceSidebarView({ show: { host: true } }).show.machineToggles, true);
   assert.equal(coerceSidebarView({ show: { machineToggles: false } }).show.machineToggles, false);

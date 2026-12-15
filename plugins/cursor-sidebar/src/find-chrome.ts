@@ -1,5 +1,5 @@
 import { useLayoutEffect, useSyncExternalStore } from "react";
-import { sameTallies, type MachineTally } from "./machine";
+import { keptMachineFocus, sameTallies, type MachineTally } from "./machine";
 
 /**
  * What Find and the Inbox toggle share between the sidebar's header row and
@@ -91,9 +91,15 @@ export function publishWaiting(waiting: number, overdue: number): void {
   update({ waiting, overdue });
 }
 
+/**
+ * The list's machines. A focus whose toggle is gone (its machine left the
+ * list, or one machine is left) is dropped with it, so it cannot come back
+ * later without a press.
+ */
 export function publishMachines(machines: readonly MachineTally[]): void {
-  if (sameTallies(current().machines, machines)) return;
-  update({ machines });
+  const now = current();
+  if (sameTallies(now.machines, machines)) return;
+  update({ machines, machineFocus: keptMachineFocus(now.machineFocus, machines) });
 }
 
 /** Focus one machine, fading the others' rows; null shows every machine. */
@@ -101,10 +107,9 @@ export function setMachineFocus(key: string | null): void {
   update({ machineFocus: key });
 }
 
-/** The focused machine while it is still among the list's machines, else null. */
+/** The focused machine while its toggle is drawn, else null. */
 export function focusedMachine(chrome: FindChrome): string | null {
-  const focus = chrome.machineFocus;
-  return focus !== null && chrome.machines.some((machine) => machine.key === focus) ? focus : null;
+  return keptMachineFocus(chrome.machineFocus, chrome.machines);
 }
 
 /**

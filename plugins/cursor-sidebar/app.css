@@ -123,17 +123,17 @@ html.dark {
   padding-right: var(--cs-row-pad-r);
 }
 /* Rows on other machines while one machine is focused. */
-[data-thread-row] {
+[data-cursor-sidebar-root] [data-thread-row] {
   transition: opacity 160ms ease-out;
 }
-[data-thread-row].cs-row-dimmed {
+[data-cursor-sidebar-root] [data-thread-row].cs-row-dimmed {
   opacity: 0.32;
 }
-[data-thread-row].cs-row-dimmed:is(:hover, :focus-within) {
+[data-cursor-sidebar-root] [data-thread-row].cs-row-dimmed:is(:hover, :focus-within) {
   opacity: 0.75;
 }
 @media (prefers-reduced-motion: reduce) {
-  [data-thread-row] {
+  [data-cursor-sidebar-root] [data-thread-row] {
     transition: none;
   }
 }
