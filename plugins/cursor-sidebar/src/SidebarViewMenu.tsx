@@ -17,6 +17,9 @@ import {
   allAgeFilterPatch,
   allEnvironmentFilterPatch,
   allProjectFilterPatch,
+  allChannelFilterPatch,
+  channelFilterPatch,
+  NOT_FROM_DISCORD_KEY,
   allPrFilterPatch,
   prFilterPatch,
   PR_FILTER_LABELS,
@@ -59,6 +62,8 @@ export interface SidebarViewMenuRootProps {
   /** True when a loaded ordinary conversation has no environment. */
   /** Projects present in the loaded conversations, for the project filter. */
   projectOptions: readonly ProjectIdentity[];
+  /** Discord channels the loaded runs came from, then "Not from Discord". */
+  channelOptions: readonly ProjectIdentity[];
   /** Every collapsible target in the controlled scope, for the bulk toggle. */
   anyCollapsed: boolean;
   onExpandAll: () => void;
@@ -316,6 +321,7 @@ export function SidebarViewMenuRoot({
   onUpdate,
   environmentOptions,
   projectOptions,
+  channelOptions,
   anyCollapsed,
   onExpandAll,
   onCollapseAll,
@@ -342,6 +348,17 @@ export function SidebarViewMenuRoot({
   const projectSelected = (id: string) => view.projectFilter === null || view.projectFilter.includes(id);
   const toggleProject = (id: string, on: boolean) => onUpdate(projectFilterPatch(view, id, projectKeys, on));
   const setAllProjects = (on: boolean) => onUpdate(allProjectFilterPatch(on));
+  const channelKeys = channelOptions.map((channel) => channel.id);
+  const channelSelected = (key: string) => view.channelFilter === null || view.channelFilter.includes(key);
+  const toggleChannel = (key: string, on: boolean) => onUpdate(channelFilterPatch(view, key, channelKeys, on));
+  const setAllChannels = (on: boolean) => onUpdate(allChannelFilterPatch(on));
+  const channelFilterValue = (() => {
+    if (view.channelFilter === null) return "All";
+    if (view.channelFilter.length === 1) {
+      return channelOptions.find((channel) => channel.id === view.channelFilter![0])?.label ?? "1 selected";
+    }
+    return `${view.channelFilter.length} selected`;
+  })();
   const prSelected = (state: ViewPrFilter) => view.prFilter === null || view.prFilter.includes(state);
   const prFilterValue =
     view.prFilter === null
@@ -613,6 +630,26 @@ export function SidebarViewMenuRoot({
                       label={environment.label}
                       icon={machineGroupIcon(environment.id) ?? "Monitor"}
                       onToggle={(next) => toggleEnvironment(environment.id, next)}
+                    />
+                  ))}
+                </DropdownMenu.SubContent>
+              </DropdownMenu.Portal>
+            </Section>
+          ) : null}
+
+          {channelOptions.length > 1 ? (
+            <Section>
+              <SubTrigger label="Channel" value={channelFilterValue} />
+              <DropdownMenu.Portal>
+                <DropdownMenu.SubContent {...scope} sideOffset={4} alignOffset={-4} className={CONTENT}>
+                  <FilterHeader label="Channel" onAll={() => setAllChannels(true)} onNone={() => setAllChannels(false)} />
+                  {channelOptions.map((channel) => (
+                    <ToggleItem
+                      key={channel.id}
+                      checked={channelSelected(channel.id)}
+                      label={channel.label}
+                      icon={channel.id === NOT_FROM_DISCORD_KEY ? "MessageSquare" : "Discord"}
+                      onToggle={(next) => toggleChannel(channel.id, next)}
                     />
                   ))}
                 </DropdownMenu.SubContent>

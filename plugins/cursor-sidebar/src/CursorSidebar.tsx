@@ -99,6 +99,7 @@ import {
   ordinaryThreadStatus,
   viewHasActiveFilters,
   projectFilterOptions,
+  channelFilterOptions,
   projectKeyOf,
   threadsPerGroupPage,
   unreadOrdinaryThreadIds,
@@ -143,6 +144,7 @@ import { shortMachineName } from "./machine";
 import { useBots } from "./useBots";
 import { useDecisions } from "./useDecisions";
 import { useDiscordChannels } from "./useDiscordChannels";
+import { DISCORD_PLUGIN_ID } from "./owner-plugins";
 import { useTaskSearch } from "./useTaskSearch";
 import { useWindowFlag } from "./window-flag";
 import { waitingCounts, waitingItems } from "./waiting";
@@ -579,11 +581,21 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     (thread: PluginSidebarThread): ViewPrFilter | undefined => threadFilterState(thread, prStatus),
     [prStatus],
   );
+  // A run's Discord channel: unknown while a Discord run's answer is pending.
+  const channelOf = useCallback(
+    (threadId: string): string | null | undefined => {
+      const channel = discordChannels.get(threadId);
+      if (channel !== undefined) return channel;
+      return rawById.get(threadId)?.originPluginId === DISCORD_PLUGIN_ID ? undefined : null;
+    },
+    [discordChannels, rawById],
+  );
   const viewVisible = useMemo(
     () =>
       filterOrdinaryThreads(visible, view, {
         now,
         prStateOf,
+        channelOf,
         familyFacts,
         primaryHostId,
         cloudHostIds,
@@ -592,7 +604,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
           return pinnedFamilyRoots.has(root) || root === activeFamilyRoot;
         },
       }),
-    [activeFamilyRoot, familyFacts, familyRootOfId, now, pinnedFamilyRoots, prStateOf, visible, view, primaryHostId, cloudHostIds],
+    [activeFamilyRoot, channelOf, familyFacts, familyRootOfId, now, pinnedFamilyRoots, prStateOf, visible, view, primaryHostId, cloudHostIds],
   );
   const projectBoards = useMemo(
     () => activeProjectBoards(liveProjectBoards, viewVisible, familyRootOfId),
@@ -603,11 +615,12 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
       filterOrdinaryThreads(threads, view, {
         now,
         prStateOf,
+        channelOf,
         primaryHostId,
         cloudHostIds,
         bypass: (thread) => thread.id === activeThreadId,
       }),
-    [activeThreadId, cloudHostIds, now, prStateOf, primaryHostId, view],
+    [activeThreadId, channelOf, cloudHostIds, now, prStateOf, primaryHostId, view],
   );
   const viewEnvironmentOptions = useMemo(
     () => environmentFilterOptions(visible, { familyFacts, primaryHostId, cloudHostIds }),
@@ -616,6 +629,10 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   const viewProjectOptions = useMemo(
     () => projectFilterOptions(visible, nativeProjects, view.projectFilter),
     [nativeProjects, visible, view.projectFilter],
+  );
+  const viewChannelOptions = useMemo(
+    () => channelFilterOptions(discordChannels.values(), view.channelFilter),
+    [discordChannels, view.channelFilter],
   );
   const unreadOrdinary = useMemo(
     () => unreadOrdinaryThreadIds(visible),
@@ -1249,6 +1266,15 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     [botNameOf, parentTitleOf, projectNameOf],
   );
 
+  // "#astra" for a run started from that Discord channel, or one of its children.
+  const channelLabelOf = useCallback(
+    (threadId: string): string | null => {
+      const channel = channelOf(threadId) ?? channelOf(familyRootOfId(threadId));
+      return typeof channel === "string" ? `#${channel}` : null;
+    },
+    [channelOf, familyRootOfId],
+  );
+
   // Find: threads matched on the words a row shows, and BB Tasks by key, code or title.
   const [query, setQuery] = useState("");
   const searching = query.trim().length > 0;
@@ -1266,10 +1292,11 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
               parentTitleOf(thread),
               shortMachineName(native.host?.name),
               native.environment?.branchName,
+              channelLabelOf(thread.id),
             ];
           })
         : { threads: [], more: 0 },
-    [botNameOf, parentTitleOf, projectNameOf, query, rawById, searching, visible],
+    [botNameOf, channelLabelOf, parentTitleOf, projectNameOf, query, rawById, searching, visible],
   );
   const foundTasks = useTaskSearch(query);
 
@@ -1627,6 +1654,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
       onUpdate={sidebarView.update}
       environmentOptions={viewEnvironmentOptions}
       projectOptions={viewProjectOptions}
+      channelOptions={viewChannelOptions}
       anyCollapsed={anyCollapsed}
       onExpandAll={expandAll}
       onCollapseAll={collapseAll}

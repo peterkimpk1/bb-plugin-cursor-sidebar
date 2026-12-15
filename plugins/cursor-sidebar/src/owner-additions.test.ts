@@ -3,7 +3,13 @@ import { test } from "node:test";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { DecisionRow, UndeliveredAnswer } from "./server";
 import { findThreads } from "./find";
-import { coerceSidebarView } from "./sidebar-view";
+import {
+  NOT_FROM_DISCORD_KEY,
+  channelFilterOptions,
+  channelFilterPatch,
+  coerceSidebarView,
+  filterOrdinaryThreads,
+} from "./sidebar-view";
 import { rankTasks, taskQueryOf, type TaskCandidate } from "./task-match";
 import { createTaskSearch } from "./task-search";
 import { compactModelName, modelParts } from "./thread-run";
@@ -251,4 +257,32 @@ test("models read variant first and name their family", () => {
   assert.deepEqual(modelParts(run("claude-opus-5-5", "Opus 5.5", "default")), { name: "Opus 5.5", level: null, family: "claude" });
   assert.deepEqual(modelParts(run("gpt-6.2-sol", "Sol 6.2", "high")), { name: "Sol 6.2", level: "high", family: "gpt" });
   assert.equal(modelParts(run("kimi-k3", "kimi-k3", null))?.family, null);
+});
+
+// The channel filter keeps a Discord channel's runs with their children.
+test("the channel filter keeps a channel's runs and their children, and waits on unknown ones", () => {
+  const now = Date.now();
+  const threads = [
+    thread("astra-run", now, { originPluginId: "discord-notifications" }),
+    thread("astra-child", now, { parentThreadId: "astra-run" }),
+    thread("desk", now),
+    thread("pending-run", now, { originPluginId: "discord-notifications" }),
+  ];
+  const channels = new Map([["astra-run", "astra"]]);
+  const channelOf = (id: string) =>
+    channels.get(id) ?? (threads.find((row) => row.id === id)?.originPluginId === "discord-notifications" ? undefined : null);
+  const shown = (channelFilter: string[] | null) =>
+    filterOrdinaryThreads(threads, { ...coerceSidebarView(null), channelFilter }, { now, channelOf, bypass: () => false }).map((row) => row.id);
+  assert.deepEqual(shown(null), ["astra-run", "astra-child", "desk", "pending-run"]);
+  assert.deepEqual(shown(["astra"]), ["astra-run", "astra-child", "pending-run"]);
+  assert.deepEqual(shown([NOT_FROM_DISCORD_KEY]), ["desk", "pending-run"]);
+
+  const options = channelFilterOptions(["claudia", "astra", "astra"], ["gone"]);
+  assert.deepEqual(options.map((option) => option.label), ["#astra", "#claudia", "#gone", "Not from Discord"]);
+  const keys = options.map((option) => option.id);
+  const view = coerceSidebarView(null);
+  assert.deepEqual(channelFilterPatch(view, "astra", keys, false), { channelFilter: ["claudia", "gone", NOT_FROM_DISCORD_KEY] });
+  assert.deepEqual(channelFilterPatch({ ...view, channelFilter: ["claudia", "gone", NOT_FROM_DISCORD_KEY] }, "astra", keys, true), { channelFilter: null });
+  assert.equal(coerceSidebarView({ channelFilter: ["astra"] }).channelFilter?.join(), "astra");
+  assert.equal(coerceSidebarView({}).channelFilter, null);
 });
