@@ -5,7 +5,8 @@ import { cn } from "@/lib/utils";
 /**
  * The agent provider's logo (Claude, Cursor, Codex, ...) before a thread
  * title, drawn as a tinted mask of the logo bb serves for that provider.
- * Renders nothing while the directory loads or for a provider with no logo.
+ * A provider with no logo draws its built-in mark when it has one, else
+ * nothing; nothing draws while the directory loads.
  */
 export function ProviderMark({ providerId, className }: { providerId: string; className?: string }) {
   const { providers } = useProviders();

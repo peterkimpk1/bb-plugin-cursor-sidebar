@@ -68,11 +68,11 @@ html.dark {
   width: var(--cs-icon);
   height: var(--cs-icon);
 }
-/* A row's model, tinted by who makes it; each holds 4.5:1 on its theme's rows, hovered too. */
+/* A row's model, tinted by who makes it; each holds 4.5:1 on its theme's rows, hovered and selected too. */
 :root {
-  --cs-model-claude: #b4532e;
+  --cs-model-claude: #a84d2a;
   --cs-model-gemini: #2f62c9;
-  --cs-model-gpt: #0d7a5f;
+  --cs-model-gpt: #0c745a;
 }
 html.dark {
   --cs-model-claude: #eba287;

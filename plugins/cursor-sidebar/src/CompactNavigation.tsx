@@ -11,7 +11,7 @@ import { NavigationNotice } from "./NavigationNotice";
 const MENU_ITEM =
   "flex min-h-7 w-full cursor-pointer select-none items-center gap-2 rounded px-2 py-1 text-left text-sm outline-none hover:bg-accent hover:text-accent-foreground focus-visible:bg-accent focus-visible:text-accent-foreground disabled:pointer-events-none disabled:opacity-50";
 
-/** Compact replaces the navigation list entirely; the header draws its controls. */
+/** Compact draws no navigation rows; its destinations sit in the Plugins footer menu. */
 export function CompactNavigation() {
   return <NavigationNotice layout="Compact" />;
 }
