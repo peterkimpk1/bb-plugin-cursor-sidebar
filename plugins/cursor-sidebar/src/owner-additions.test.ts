@@ -1,0 +1,237 @@
+import assert from "node:assert/strict";
+import { test } from "node:test";
+import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
+import type { DecisionRow, UndeliveredAnswer } from "./server";
+import { findThreads } from "./find";
+import { coerceSidebarView } from "./sidebar-view";
+import { rankTasks, taskQueryOf, type TaskCandidate } from "./task-match";
+import { createTaskSearch } from "./task-search";
+import { shownKind, waitingCounts, waitingItems } from "./waiting";
+
+function thread(id: string, updatedAt: number, overrides: Partial<PluginSidebarThread> = {}): PluginSidebarThread {
+  return {
+    id, projectId: "proj", title: id, titleFallback: null, displayTitle: id,
+    parentThreadId: null, lifecycleOwnerThreadId: null, parentNotifications: "auto",
+    sourceThreadId: null, sectionId: null, originKind: null, originPluginId: null,
+    providerId: "claude-code", status: "idle", runtimeStatus: "idle", queuedWork: "none",
+    hasPendingInteraction: false,
+    activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 0, planMode: 0 },
+    indicator: "none", indicatorLabel: null, isUnread: false, isPinned: false,
+    pinnedAt: null, pinSortKey: null, isArchived: false, archivedAt: null,
+    href: `/threads/${id}`, isHidden: false, environment: null, host: null,
+    createdAt: 0, updatedAt, lastReadAt: null, latestAttentionAt: 0,
+    ...overrides,
+  };
+}
+
+function decision(key: string, overrides: Partial<DecisionRow> = {}): DecisionRow {
+  return {
+    taskId: `id-${key}`, key, title: `Decide ${key}`, kind: "decision", summary: "",
+    defaultPick: "Ship it", dueDate: null, isOverdue: false, hasDefaulted: false,
+    parentKey: null, parentTitle: null,
+    ...overrides,
+  };
+}
+
+function lost(key: string): UndeliveredAnswer {
+  return { taskId: `id-${key}`, key, title: key, answer: "yes", outcome: "failed", threadId: "thr_a", detail: null };
+}
+
+function task(key: string, title: string, status: TaskCandidate["status"] = "todo", updatedAt = "2026-12-01"): TaskCandidate {
+  return { id: key, key, title, status, updatedAt };
+}
+
+// The Inbox lists what waits on you by the action it needs, costliest first.
+
+test("the Inbox orders replies, fixes, approvals, then decisions", () => {
+  const items = waitingItems(
+    [
+      thread("asks-late", 300, { hasPendingInteraction: true }),
+      thread("asks-early", 100, { indicator: "waiting-for-input" }),
+      thread("failed", 200, { isUnread: true, indicator: "unread-error" }),
+      thread("quiet", 400),
+      thread("archived-asking", 500, { hasPendingInteraction: true, isArchived: true }),
+    ],
+    [
+      {
+        projectId: "p",
+        rows: [decision("NM-2"), decision("NM-1", { kind: "approval" })],
+        undelivered: [lost("NM-3")],
+      },
+    ],
+  );
+  assert.deepEqual(
+    items.map((item) => [item.kind, item.id]),
+    [
+      // The run that has waited longest is answered first.
+      ["reply", "thread:asks-early"],
+      ["reply", "thread:asks-late"],
+      // A lost answer comes before a failed run.
+      ["fix", "answer:id-NM-3"],
+      ["fix", "thread:failed"],
+      ["approve", "task:id-NM-1"],
+      ["decide", "task:id-NM-2"],
+    ],
+  );
+});
+
+test("decisions run overdue, then by due date, then undated, then defaulted", () => {
+  const items = waitingItems(
+    [],
+    [
+      {
+        projectId: "p",
+        rows: [
+          decision("NM-5", { hasDefaulted: true, isOverdue: true, dueDate: "2026-12-01" }),
+          decision("NM-4"),
+          decision("NM-3", { dueDate: "2026-12-20" }),
+          decision("NM-2", { dueDate: "2026-12-18" }),
+          decision("NM-1", { isOverdue: true, dueDate: "2026-12-10" }),
+        ],
+        undelivered: [],
+      },
+    ],
+  );
+  assert.deepEqual(
+    items.map((item) => (item.kind === "decide" ? item.row.key : item.id)),
+    ["NM-1", "NM-2", "NM-3", "NM-4", "NM-5"],
+  );
+  const counts = waitingCounts(items);
+  assert.equal(counts.decide, 5);
+  // A decision that went ahead with its default is not overdue any more.
+  assert.equal(counts.overdue, 1);
+});
+
+test("a picked filter that empties out falls back to everything", () => {
+  const counts = waitingCounts(waitingItems([thread("a", 1, { hasPendingInteraction: true })], []));
+  assert.equal(shownKind("reply", counts), "reply");
+  assert.equal(shownKind("decide", counts), null);
+  assert.equal(shownKind(null, counts), null);
+});
+
+// Find reaches tasks by key, slice code, epic letters or title words.
+
+test("a task key lands on that task first, then a slice that starts with the code", () => {
+  const query = taskQueryOf(" fv-42 ")!;
+  assert.deepEqual(query, { kind: "code", code: "FV-42" });
+  const ranked = rankTasks(
+    [
+      task("NM-1", "Mentions FV-42 in passing"),
+      task("NM-2", "FV-42: Attribute forks", "done"),
+      task("NM-3", "Unrelated, only the description matched"),
+      task("FV-42", "A task whose key is the code"),
+    ],
+    query,
+  );
+  assert.deepEqual(ranked.map((row) => row.key), ["FV-42", "NM-2", "NM-1"]);
+});
+
+test("epic letters list the epic, then its open slices, then finished ones", () => {
+  const query = taskQueryOf("FV")!;
+  assert.deepEqual(query, { kind: "epic", letters: "FV" });
+  const ranked = rankTasks(
+    [
+      task("NM-10", "FV-1: Done slice", "done", "2026-12-14"),
+      task("NM-11", "FV-2 - Open slice", "in_progress", "2026-12-01"),
+      task("NM-12", "FV: Factory views in BB", "in_progress"),
+      task("NM-13", "Acceptance: FV - Factory views", "backlog"),
+      task("NM-14", "FVX-3: Another epic"),
+      task("NM-15", "Uses fvwm"),
+    ],
+    query,
+  );
+  assert.deepEqual(ranked.map((row) => row.key), ["NM-12", "NM-11", "NM-10", "NM-13"]);
+});
+
+/**
+ * A Tasks plugin with one project of 600 tasks whose descriptions mention the
+ * epic, then the epic and a slice last in board order. Its search works like
+ * the real one: every term, case-insensitive, over title, description and key;
+ * listTasks stops at its limit.
+ */
+function fakeTasks() {
+  const rows = [
+    ...Array.from({ length: 600 }, (_, index) => ({
+      key: `NM-${index + 1}`, title: `Chore ${index + 1}`, description: "Follows up FV and FV: work",
+    })),
+    { key: "NM-900", title: "FV: Factory views in BB", description: "" },
+    { key: "NM-901", title: "FV-2: Inbox filters", description: "" },
+  ].map((row, index) => ({
+    ...row, id: row.key, projectId: "p1", status: "todo", updatedAt: `2026-12-${String((index % 28) + 1).padStart(2, "0")}`,
+  }));
+  const matching = (search: string) => {
+    const terms = search.toLowerCase().split(/\s+/).filter(Boolean);
+    return rows.filter((row) => terms.every((term) => `${row.title}\n${row.description}\n${row.key}`.toLowerCase().includes(term)));
+  };
+  const answer = (method: string, input: { search: string; limit?: number }) => {
+    switch (method) {
+      case "listProjects":
+        return { projects: [{ id: "p1", prefix: "NM", name: "npi-manager" }] };
+      case "listAllTasks":
+        return { tasks: matching(input.search) };
+      case "listTasks":
+        return { tasks: matching(input.search).slice(0, input.limit ?? 100), nextCursor: "next" };
+      case "listTaskThreads":
+        return { taskThreads: [] };
+      default:
+        throw new Error(`unexpected ${method}`);
+    }
+  };
+  return {
+    plugins: {
+      callRpc: async ({ method, input, outputSchema }: { method: string; input: never; outputSchema: { parse(value: unknown): unknown } }) =>
+        outputSchema.parse(answer(method, input)),
+    },
+  } as unknown as Parameters<typeof createTaskSearch>[0];
+}
+
+test("epic letters find the epic even when hundreds of descriptions mention it first", async () => {
+  const found = await createTaskSearch(fakeTasks()).find("fv");
+  assert.equal(found.available, true);
+  assert.deepEqual(found.tasks.map((row) => row.key), ["NM-900", "NM-901"]);
+});
+
+test("words match task titles, never descriptions alone, and too short a query asks nothing", () => {
+  assert.equal(taskQueryOf("a"), null);
+  const ranked = rankTasks(
+    [task("NM-1", "Show Discord traces in the sidebar"), task("NM-2", "Discord bot setup")],
+    taskQueryOf("discord sidebar")!,
+  );
+  assert.deepEqual(ranked.map((row) => row.key), ["NM-1"]);
+});
+
+test("Find matches codes across punctuation and lists what needs you first", () => {
+  const found = findThreads(
+    [
+      thread("old", 1, { title: "OPUS-DISCORD-FV47: Jev auto-routing" }),
+      thread("asking", 2, { title: "FV-47 follow-up", hasPendingInteraction: true }),
+      thread("other", 3, { title: "Unrelated" }),
+      thread("gone", 4, { title: "FV47 archived", isArchived: true }),
+    ],
+    "fv47",
+    (row) => [row.title],
+  );
+  assert.deepEqual(found.threads.map((row) => row.id), ["asking", "old"]);
+  assert.equal(found.more, 0);
+});
+
+// A view saved by the earlier fork keeps its model line and its branch choice.
+
+test("a view saved by the fork keeps the model line and leaves the branch off", () => {
+  const view = coerceSidebarView({
+    groupBy: "workspace",
+    sortConversationsBy: "updated",
+    sortGroupsBy: "manual",
+    sortProjectsBy: "manual",
+    statusFilter: ["input", "failed", "working", "unread", "idle"],
+    environmentFilter: null,
+    show: { updated: true, environment: true, model: true, host: true, pr: true, discord: false },
+  });
+  assert.equal(view.show.model, true);
+  assert.equal(view.show.branch, false);
+  assert.equal(view.show.discord, false);
+  // A view from upstream, with no model flag, keeps its branch and gains the model line.
+  const upstream = coerceSidebarView({ show: { branch: true } });
+  assert.equal(upstream.show.branch, true);
+  assert.equal(upstream.show.model, true);
+});

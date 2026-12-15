@@ -6,6 +6,7 @@ import { isActivityIndicator } from "./StatusGlyph";
 import { relativeTimeLabel } from "./relative-time";
 import type { ThreadStatusKind } from "./status";
 import { isWorking } from "./activity";
+import { workingForLabel } from "./thread-run";
 
 function activityStatusKind(status: ThreadStatusKind | undefined): boolean {
   return status === "working";
@@ -107,6 +108,19 @@ export function ThreadLeadIcon({
         <Icon name="Loading" className="cs-lead-icon__spinner absolute size-4 animate-spin text-sidebar-foreground/85" />
       ) : null}
       {tone ? <span className={cn("cs-lead-icon__badge absolute rounded-full", tone)} /> : null}
+    </span>
+  );
+}
+
+/**
+ * How long the running turn has gone, in the age label's place. The working
+ * tone keeps it from reading as "updated 12m ago".
+ */
+export function WorkingFor({ startedAt, now }: { startedAt: number; now: number }) {
+  const label = workingForLabel(startedAt, now);
+  return (
+    <span className="cs-working-for tabular-nums text-xs font-medium text-success" aria-label={`Working for ${label}`}>
+      {label}
     </span>
   );
 }

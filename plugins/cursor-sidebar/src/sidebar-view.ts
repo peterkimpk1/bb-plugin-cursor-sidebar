@@ -122,6 +122,8 @@ export const DEFAULT_SIDEBAR_VIEW: SidebarView = {
     pr: true,
     providerIcons: true,
     projectIcons: true,
+    model: true,
+    discord: true,
   },
 };
 
@@ -313,11 +315,15 @@ export function coerceSidebarView(value: unknown): SidebarView {
     show: {
       updated: showFlag("updated"),
       environment: showFlag("environment"),
-      branch: showFlag("branch"),
+      // A view saved by the owner's earlier fork has a model line where the
+      // branch line was, and no branch flag: it keeps the branch off.
+      branch: typeof showRaw.branch !== "boolean" && typeof showRaw.model === "boolean" ? false : showFlag("branch"),
       host: showFlag("host"),
       pr: showFlag("pr"),
       providerIcons: showFlag("providerIcons"),
       projectIcons: showFlag("projectIcons"),
+      model: showFlag("model"),
+      discord: showFlag("discord"),
     },
   };
 }

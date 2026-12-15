@@ -22,6 +22,10 @@ import {
 import { createCloudHostWatcher } from "./cloud-hosts";
 import { registerIconCli } from "./icon-cli";
 import { coerceSidebarView } from "./sidebar-view";
+import { answerResultSchema, createDecisionsBridge, decisionAnswerSchema, decisionsResultSchema } from "./decisions-bridge";
+import { BOTS_PLUGIN_ID, DISCORD_PLUGIN_ID } from "./owner-plugins";
+import { createTaskSearch, findTasksResultSchema } from "./task-search";
+import { createThreadRunReader } from "./thread-runs-reader";
 
 const migrations = [
   // `snoozed_*` are kept only so an existing store migrates without a table
@@ -138,6 +142,10 @@ const sidebarViewSchema = z
       // the default (shown), never a validation failure.
       providerIcons: z.boolean().default(true),
       projectIcons: z.boolean().default(true),
+      // The model the thread last ran ("Opus 5.5 high"), and the Discord mark
+      // on runs started from Discord. Absent on an older view: shown.
+      model: z.boolean().default(true),
+      discord: z.boolean().default(true),
     }),
   })
   .strict();
@@ -177,7 +185,118 @@ async function workspacesPluginRunning(sdk: WorkspaceTabsSdk): Promise<boolean> 
   return running;
 }
 
+const threadRunSchema = z.object({
+  threadId: z.string(),
+  /** The model id the latest turn ran on; null before a first turn. */
+  model: z.string().nullable(),
+  /** That model's short display name, e.g. "Opus 5.5" or "Sol 6.1". */
+  modelLabel: z.string().nullable(),
+  reasoningLevel: z.string().nullable(),
+  /** When the running turn started (epoch ms); null when not asked or unknown. */
+  turnStartedAt: z.number().nullable(),
+});
+export type ThreadRun = z.infer<typeof threadRunSchema>;
+export type {
+  DecisionAnswer,
+  DecisionDelivery,
+  DecisionProject,
+  DecisionRow,
+  DecisionsResult,
+  UndeliveredAnswer,
+} from "./decisions-bridge";
+export type { FindTasksResult, TaskResult } from "./task-search";
+
+/**
+ * A run the Discord plugin started carries a Discord mark and its channel.
+ * The channel comes from that plugin's own records through its
+ * `threads.channels` read; this sidebar never talks to Discord. Only a channel
+ * record's id leaves that plugin, and only one shaped like one is shown here,
+ * so no Discord text reaches a row.
+ */
+const DISCORD_THREAD_ID = /^thr_[a-z0-9_-]{1,64}$/;
+const DISCORD_CHANNEL_ID = /^[a-z0-9][a-z0-9-]{0,39}$/;
+
+const botSchema = z.object({ id: z.string().min(1), name: z.string() });
+const botBindingSchema = z.object({ threadId: z.string().min(1), botId: z.string().min(1) });
+
+/** The subset of bots-sidebar's `bots_list` output this plugin reads. */
+const botsListUpstreamSchema = z.object({
+  bots: z.array(botSchema),
+  threadBindings: z.array(botBindingSchema),
+  /**
+   * Each live conversation's owner as bots-sidebar resolves it: binding, else
+   * parent, then fork source. BB's sidebar feed has no fork source, so forks
+   * need this. Older bots-sidebar versions do not send it.
+   */
+  threadOwners: z.array(botBindingSchema).optional(),
+});
+
+const botsListOutputSchema = z.object({
+  /** False when bots-sidebar is not installed, disabled, or its call failed. */
+  available: z.boolean(),
+  reason: z.string().nullable(),
+  bots: z.array(botSchema),
+  threadBindings: z.array(botBindingSchema),
+  /** Null when bots-sidebar sent no resolved owners; rows then follow parent links only. */
+  threadOwners: z.array(botBindingSchema).nullable(),
+});
+export type BotsListResult = z.infer<typeof botsListOutputSchema>;
+
+const decisionTargetSchema = z.object({ projectId: z.string().trim().min(1), taskId: z.string().trim().min(1) });
+
 export const cursorSidebarRpcContract = defineRpcContract({
+  botsList: {
+    input: z.object({}),
+    output: botsListOutputSchema,
+  },
+  discordChannels: {
+    input: z.object({ threadIds: z.array(z.string().min(1)).max(200) }),
+    output: z.object({ channels: z.record(z.string(), z.string()) }),
+  },
+  threadRuns: {
+    // A row's model line and running-turn timer; the sidebar feed has neither.
+    input: z.object({
+      threads: z
+        .array(
+          z.object({
+            threadId: z.string().trim().min(1),
+            providerId: z.string().trim().min(1),
+            working: z.boolean(),
+          }),
+        )
+        .max(500),
+    }),
+    output: z.object({ runs: z.array(threadRunSchema) }),
+  },
+  decisions: {
+    // Opsdesk's decision queue for every project with a Tasks project.
+    input: z.object({ fresh: z.boolean().optional() }),
+    output: decisionsResultSchema,
+  },
+  answerDecision: {
+    input: decisionTargetSchema.extend({ answer: decisionAnswerSchema }),
+    output: answerResultSchema,
+  },
+  closeDecisionAnsweredElsewhere: {
+    // Close a decision already answered in a conversation; nobody is sent anything.
+    input: decisionTargetSchema.extend({ note: z.string().max(4000) }),
+    output: z.object({ ok: z.boolean(), error: z.string().nullable() }),
+  },
+  retryDecisionDelivery: {
+    // Send a recorded answer to its asking thread again.
+    input: decisionTargetSchema,
+    output: answerResultSchema,
+  },
+  acknowledgeDecisionDelivery: {
+    // Leave an answer undelivered on purpose.
+    input: decisionTargetSchema,
+    output: z.object({ ok: z.boolean(), error: z.string().nullable() }),
+  },
+  findTasks: {
+    // Find's task results: a task key, a slice code, epic letters or words.
+    input: z.object({ query: z.string().max(200) }),
+    output: findTasksResultSchema,
+  },
   transcript: {
     input: z.object({ threadId: z.string().startsWith("thr_").max(100) }),
     output: z.object({ text: z.string() }),
@@ -308,6 +427,9 @@ export const cursorSidebarRpcContract = defineRpcContract({
 export default function plugin(bb: BbPluginApi) {
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
+  const readThreadRuns = createThreadRunReader(bb.sdk);
+  const decisions = createDecisionsBridge(bb.sdk);
+  const taskSearch = createTaskSearch(bb.sdk);
 
   const readIcons = (): Array<{ projectId: string; icon: string }> =>
     (
@@ -561,6 +683,73 @@ export default function plugin(bb: BbPluginApi) {
     async setThreadParent({ threadId, parentThreadId }) {
       await bb.sdk.threads.update({ threadId, parentThreadId });
       return { threadId, parentThreadId };
+    },
+    async botsList(): Promise<BotsListResult> {
+      try {
+        const upstream = await bb.sdk.plugins.callRpc({
+          pluginId: BOTS_PLUGIN_ID,
+          method: "bots_list",
+          input: null,
+          outputSchema: botsListUpstreamSchema,
+        });
+        return {
+          available: true,
+          reason: null,
+          bots: upstream.bots,
+          threadBindings: upstream.threadBindings,
+          threadOwners: upstream.threadOwners ?? null,
+        };
+      } catch (cause) {
+        // Not installed, disabled, or failing: rows name no bot.
+        return {
+          available: false,
+          reason: cause instanceof Error ? cause.message : String(cause),
+          bots: [],
+          threadBindings: [],
+          threadOwners: null,
+        };
+      }
+    },
+    async discordChannels({ threadIds }) {
+      const asked = new Set(threadIds.filter((id) => DISCORD_THREAD_ID.test(id)));
+      if (asked.size === 0) return { channels: {} };
+      try {
+        const upstream = await bb.sdk.plugins.callRpc({
+          pluginId: DISCORD_PLUGIN_ID,
+          method: "threads.channels",
+          input: { threadIds: [...asked] },
+          outputSchema: z.object({ channels: z.record(z.string(), z.string()) }),
+        });
+        return {
+          channels: Object.fromEntries(
+            Object.entries(upstream.channels).filter(([id, channel]) => asked.has(id) && DISCORD_CHANNEL_ID.test(channel)),
+          ),
+        };
+      } catch {
+        // Not installed, disabled, older than this read, or failing: no row is marked.
+        return { channels: {} };
+      }
+    },
+    async threadRuns({ threads }) {
+      return { runs: await readThreadRuns(threads) };
+    },
+    decisions({ fresh }) {
+      return decisions.list(fresh === true);
+    },
+    answerDecision(input) {
+      return decisions.answer(input);
+    },
+    closeDecisionAnsweredElsewhere(input) {
+      return decisions.closeAnsweredElsewhere(input);
+    },
+    retryDecisionDelivery(input) {
+      return decisions.retryDelivery(input);
+    },
+    acknowledgeDecisionDelivery(input) {
+      return decisions.acknowledgeDelivery(input);
+    },
+    findTasks({ query }) {
+      return taskSearch.find(query);
     },
   });
 

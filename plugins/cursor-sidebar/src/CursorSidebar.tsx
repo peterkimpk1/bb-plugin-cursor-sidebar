@@ -133,6 +133,19 @@ import { ShowMoreButton } from "./ShowMoreButton";
 import { useSidebarFooterHeight } from "./sidebar-footer-height";
 import { useSidebarRootMarker } from "./root-marker";
 import { useFocusVisibleWithin } from "./focus-visible-within";
+import { threadOwners } from "./bots";
+import { FindBar, InboxToggle } from "./FindBar";
+import { FindResults } from "./FindResults";
+import { findThreads } from "./find";
+import { flatContext } from "./FlatThreadList";
+import { InboxView } from "./InboxView";
+import { shortMachineName } from "./machine";
+import { useBots } from "./useBots";
+import { useDecisions } from "./useDecisions";
+import { useDiscordChannels } from "./useDiscordChannels";
+import { useTaskSearch } from "./useTaskSearch";
+import { useWindowFlag } from "./window-flag";
+import { waitingCounts, waitingItems } from "./waiting";
 
 
 /**
@@ -310,6 +323,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   const [viewMenuOpen, setViewMenuOpen] = useState(false);
   const shortcutKeys = useShortcutGuide();
   const sdk = useSdk();
+  const discordChannels = useDiscordChannels(rawThreads);
   const [renamingBoardId, setRenamingBoardId] = useState<string | null>(null);
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
@@ -1137,10 +1151,12 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
       folderDropTarget: drag.state?.kind === "thread" ? drag.state.overTarget : null,
       childDropTarget: drag.state?.kind === "thread" ? drag.state.parentTargetId : null,
       shortcutKeys,
+      discordChannels,
     }),
     [
       rawById, workspacePaths, primaryHostId, cloudHostIds,
       shortcutKeys,
+      discordChannels,
       activeThreadId,
       canPin,
       collapsedGroups,
@@ -1171,6 +1187,106 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   const liftedPins = useMemo(
     () => collectLiftedPins(sections, ctx, projects.map((project) => project.id)),
     [ctx, projects, sections],
+  );
+
+  // Find and the Inbox list threads away from their tree. Each row there
+  // speaks only for itself: its own status, no folding, no drag.
+  const flatCtx = useMemo<TreeContext>(
+    () => ({
+      ...ctx,
+      descendantsById: new Map(),
+      expandedParents: new Set(),
+      canDragThreads: false,
+      onThreadDragStart: () => {},
+      onThreadDragPickUp: () => {},
+      dropTarget: null,
+      draggingThreadId: null,
+      folderDropTarget: null,
+      childDropTarget: null,
+      shortcutKeys: null,
+      statusOf: (threadId: string) => {
+        const thread = visibleById.get(threadId);
+        return thread === undefined ? undefined : worstThreadStatus([thread]);
+      },
+    }),
+    [ctx, visibleById],
+  );
+  const bots = useBots(`${visible.length}`);
+  const ownerByThread = useMemo(
+    () =>
+      bots.status === "ready" ? threadOwners(rawThreads, bots.threadBindings, bots.threadOwners) : new Map<string, string>(),
+    [bots, rawThreads],
+  );
+  const botNameById = useMemo(
+    () => new Map(bots.status === "ready" ? bots.bots.map((bot) => [bot.id, bot.name]) : []),
+    [bots],
+  );
+  const botNameOf = useCallback(
+    (threadId: string) => {
+      const owner = ownerByThread.get(threadId);
+      return owner === undefined ? null : botNameById.get(owner) ?? null;
+    },
+    [botNameById, ownerByThread],
+  );
+  const parentTitleOf = useCallback(
+    (thread: PluginSidebarThread) => {
+      if (thread.parentThreadId === null) return null;
+      const parent = visibleById.get(thread.parentThreadId) ?? rawById.get(thread.parentThreadId);
+      return parent === undefined ? null : threadDisplayTitle(parent);
+    },
+    [rawById, visibleById],
+  );
+  const projectNameOf = useCallback(
+    (thread: PluginSidebarThread) => {
+      const nativeId = rawById.get(thread.id)?.projectId;
+      return nativeId === undefined ? null : projectLabelById.get(nativeId) ?? null;
+    },
+    [projectLabelById, rawById],
+  );
+  const flatContextOf = useCallback(
+    (thread: PluginSidebarThread) =>
+      flatContext({ botName: botNameOf(thread.id), projectName: projectNameOf(thread), parentTitle: parentTitleOf(thread) }),
+    [botNameOf, parentTitleOf, projectNameOf],
+  );
+
+  // Find: threads matched on the words a row shows, and BB Tasks by key, code or title.
+  const [query, setQuery] = useState("");
+  const searching = query.trim().length > 0;
+  const foundThreads = useMemo(
+    () =>
+      searching
+        ? findThreads(visible, query, (thread) => {
+            const native = rawById.get(thread.id) ?? thread;
+            return [
+              threadDisplayTitle(thread),
+              native.titleFallback,
+              thread.id,
+              projectNameOf(thread),
+              botNameOf(thread.id),
+              parentTitleOf(thread),
+              shortMachineName(native.host?.name),
+              native.environment?.branchName,
+            ];
+          })
+        : { threads: [], more: 0 },
+    [botNameOf, parentTitleOf, projectNameOf, query, rawById, searching, visible],
+  );
+  const foundTasks = useTaskSearch(query);
+
+  // The Inbox: what waits on you, by the action it needs.
+  const [inboxOn, setInboxOn] = useWindowFlag("bb-plugin-cursor-sidebar:inbox:v1");
+  const decisions = useDecisions(inboxOn);
+  const waiting = useMemo(
+    () => waitingItems(visible, decisions.state.status === "ready" ? decisions.state.projects : []),
+    [decisions.state, visible],
+  );
+  const waitingTally = useMemo(() => waitingCounts(waiting), [waiting]);
+  const openThread = useCallback(
+    (threadId: string) => {
+      actions.open(threadId);
+      onNavigate();
+    },
+    [actions, onNavigate],
   );
   const projectBoardRows = useMemo(() => {
     const byBoard = new Map<string, LiftedPin[]>();
@@ -1533,6 +1649,17 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
         iconFor={projectIcons.iconFor}
       />
       <SidebarViewSyncNotice sync={sidebarView.sync} onRetry={sidebarView.retry} />
+      <FindBar query={query} onChange={setQuery}>
+        <InboxToggle
+          on={inboxOn && !searching}
+          onChange={(on) => {
+            setInboxOn(on);
+            if (on) setQuery("");
+          }}
+          count={waitingTally.all}
+          overdue={waitingTally.overdue}
+        />
+      </FindBar>
       {creatingProject ? (
         <NewProjectDialog
           repos={nativeProjects.filter((project) => !project.isPersonal).map((project) => ({ id: project.id, name: project.name }))}
@@ -1553,6 +1680,19 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
         onKeyDown={handleListKeyDown}
         className="cs-scroll cs-row-inset relative flex min-h-0 flex-1 flex-col overflow-y-auto pb-4 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden"
       >
+      {searching ? (
+        <FindResults
+          query={query}
+          threads={foundThreads.threads}
+          moreThreads={foundThreads.more}
+          tasks={foundTasks}
+          ctx={flatCtx}
+          contextOf={flatContextOf}
+          onOpenThread={openThread}
+        />
+      ) : inboxOn ? (
+        <InboxView items={waiting} decisions={decisions} ctx={flatCtx} contextOf={flatContextOf} />
+      ) : (<>
       {projectBoards.length === 0 ? null : (
       <div className="cs-managers pt-2">
                 <GroupHeading
@@ -1784,6 +1924,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
               <ArchivedSection ctx={ctx} filter={filterArchived} />
             </div>
           ) : null}
+      </>)}
       </div>
     </div>
     </SidebarViewMenuRoot>

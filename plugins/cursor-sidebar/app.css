@@ -815,3 +815,43 @@ html.dark {
 [data-cursor-sidebar-root] :has(> .cs-list-controls):hover > .cs-list-controls .cs-list-new-thread {
   opacity: 1;
 }
+
+/* ── Owner additions: the machine glyph, the Discord mark and the Inbox count ── */
+
+/* A Mac mini or a laptop at the head of a row's second line. */
+.cs-machine-glyph {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 4px;
+  vertical-align: -2px;
+}
+/* A run started from Discord: the Discord mark and its channel lead line two. */
+.cs-discord-glyph {
+  display: inline-block;
+  width: 11px;
+  height: 11px;
+  margin-right: 2px;
+  vertical-align: -2px;
+}
+/* The number waiting on you, in the warning hue the status dots use for input. */
+.cs-needs-you-count {
+  display: inline-flex;
+  min-width: 16px;
+  height: 16px;
+  align-items: center;
+  justify-content: center;
+  border-radius: 9999px;
+  padding: 0 4px;
+  font-size: 10px;
+  font-weight: 600;
+  line-height: 1;
+  font-variant-numeric: tabular-nums;
+  color: var(--warning-text, var(--bbs-amber));
+  background-color: color-mix(in oklab, var(--warning-text, var(--bbs-amber)) 16%, transparent);
+}
+/* Something overdue: the same pill in the failure hue. */
+.cs-needs-you-count.cs-failed-count {
+  color: var(--bbs-red);
+  background-color: color-mix(in oklab, var(--bbs-red) 16%, transparent);
+}
