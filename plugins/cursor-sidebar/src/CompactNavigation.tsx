@@ -6,8 +6,8 @@ import {
   type ExperimentalSidebarHeaderProps,
 } from "@get-bb/plugin-sdk/app";
 import { cn } from "@/lib/utils";
-import { FindBar, InboxToggle } from "./FindBar";
-import { setFindQuery, toggleInbox, useFindChrome, useFindChromeMount } from "./find-chrome";
+import { InboxToggle } from "./FindBar";
+import { toggleInbox, useFindChrome, useFindChromeMount } from "./find-chrome";
 import { NavigationNotice } from "./NavigationNotice";
 
 const MENU_ITEM =
@@ -22,11 +22,12 @@ const SEARCH_BUTTON_CLASS =
   "inline-flex shrink-0 items-center justify-center rounded-md text-muted-foreground outline-none transition-colors hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-1 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-50";
 
 /**
- * The header row, between bb's sidebar toggle and its back/forward buttons,
- * which sit in their fixed overlay. bb keeps the row in every layout, so it
- * holds Find and the Inbox toggle at bb's control size rather than standing
- * empty above the list. With another plugin's thread list, nothing here could
- * answer Find, so the row holds bb's own Search threads button instead.
+ * The header row, between bb's sidebar toggle and its back/forward buttons.
+ * It holds the Inbox toggle at bb's control size, beside back/forward. Find
+ * stays above the list: bb insets this row past its sidebar toggle, so Find
+ * here could not share the rows' icon and text columns. With another plugin's
+ * thread list there is no Inbox to toggle, so the row holds bb's own Search
+ * threads button instead.
  */
 export function CompactNavigationHeader({ controlSize }: ExperimentalSidebarHeaderProps) {
   useFindChromeMount("headers");
@@ -53,14 +54,15 @@ export function CompactNavigationHeader({ controlSize }: ExperimentalSidebarHead
     );
   }
   return (
-    <FindBar placement="header" query={chrome.query} onChange={setFindQuery} height={controlSize}>
+    <div className="flex w-full min-w-0 items-center justify-end">
       <InboxToggle
         on={chrome.inboxOn && chrome.query.trim() === ""}
         onChange={toggleInbox}
         count={chrome.waiting}
         overdue={chrome.overdue}
+        height={controlSize}
       />
-    </FindBar>
+    </div>
   );
 }
 

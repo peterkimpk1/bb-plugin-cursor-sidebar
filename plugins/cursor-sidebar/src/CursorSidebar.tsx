@@ -1697,16 +1697,16 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
         iconFor={projectIcons.iconFor}
       />
       <SidebarViewSyncNotice sync={sidebarView.sync} onRetry={sidebarView.retry} />
-      {chrome.headers === 0 ? (
-        <FindBar placement="list" query={query} onChange={setFindQuery}>
+      <FindBar query={query} onChange={setFindQuery}>
+        {chrome.headers === 0 ? (
           <InboxToggle
             on={inboxOn && !searching}
             onChange={toggleInbox}
             count={waitingTally.all}
             overdue={waitingTally.overdue}
           />
-        </FindBar>
-      ) : null}
+        ) : null}
+      </FindBar>
       {creatingProject ? (
         <NewProjectDialog
           repos={nativeProjects.filter((project) => !project.isPersonal).map((project) => ({ id: project.id, name: project.name }))}

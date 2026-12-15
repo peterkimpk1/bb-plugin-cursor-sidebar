@@ -2,18 +2,18 @@ import { useLayoutEffect, useSyncExternalStore } from "react";
 
 /**
  * What Find and the Inbox toggle share between the sidebar's header row and
- * the thread list. The two are separate components, and Find sits in the
- * header when this plugin draws it and above the list otherwise, so neither
- * owns the state: this window-wide store does.
+ * the thread list. The two are separate components, and the Inbox toggle sits
+ * in the header when this plugin draws it and beside Find above the list
+ * otherwise, so neither owns the state: this window-wide store does.
  *
  * - `query`: what Find holds; the list shows matches while it is not blank.
  * - `inboxOn`: the list shows the Inbox. Kept per window in sessionStorage,
  *   with localStorage seeding a new window; either may be missing, and the
  *   flag then lives in memory.
  * - `waiting`, `overdue`: the Inbox's counts, which the list works out.
- * - `lists`, `headers`: how many of each are mounted. The header draws Find
- *   only while this plugin's list is there to answer it, and the list draws
- *   its own Find only while no header does.
+ * - `lists`, `headers`: how many of each are mounted. The header draws the
+ *   Inbox toggle only while this plugin's list is there to answer it, and the
+ *   list draws its own only while no header does.
  */
 export interface FindChrome {
   query: string;
