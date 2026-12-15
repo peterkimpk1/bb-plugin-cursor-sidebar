@@ -793,7 +793,8 @@ export function ThreadRow({
   // Line two leads with the model the thread last ran ("Opus 5.5 high"). While
   // a turn runs, the age slot counts how long it has been going.
   const running = isRunningTurn(thread);
-  const run = useThreadRun(native, running);
+  // The model is read only when its line shows; the timer needs it while a turn runs.
+  const run = useThreadRun(native, running, ctx.view.show.model || running);
   const model = ctx.view.show.model ? modelLine(run) : null;
   const join = (parts: readonly (string | null)[]) => parts.filter(Boolean).join(" · ");
   const secondaryText =
@@ -871,7 +872,10 @@ export function ThreadRow({
     thread.parentThreadId === null
       ? undefined
       : ctx.visibleById.get(thread.parentThreadId);
+  // A flat row (Find, the Inbox) names its parent in its context line, so it
+  // draws no separate parent line above itself.
   const detachedParent =
+    context === null &&
     depth === 0 &&
     nativeParent !== undefined &&
     !inShelf.has(nativeParent.id)

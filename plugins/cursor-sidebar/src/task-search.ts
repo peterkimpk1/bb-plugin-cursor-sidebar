@@ -50,23 +50,27 @@ export type FindTasksResult = z.infer<typeof findTasksResultSchema>;
 
 /** How many tasks Find lists; a code or epic query is meant to land on a handful. */
 const SHOWN = 8;
-/** Tasks' search reads descriptions too, so it returns far more rows than match. */
-const SEARCH_LIMIT = 500;
 const PROJECTS_TTL_MS = 10 * 60_000;
 /** Typing asks once per pause; the same query within this window reuses the answer. */
 const ANSWER_TTL_MS = 15_000;
 /** Attached threads are read for this many of the shown tasks, in order. */
 const THREADS_FOR = SHOWN;
 
-/** The text Tasks searches for: a code or epic as typed, or the longest word of a phrase. */
-function searchTextOf(query: TaskQuery): string {
+/**
+ * What Tasks searches for. Its search requires every space-separated term to
+ * appear, case-insensitively, in a task's title, description or key, so the
+ * text is as narrow as the query allows: epic letters search for the epic's
+ * heading (`FV:`) and its slices (`FV-`), never the bare letters that half
+ * the board's descriptions contain.
+ */
+export function searchTextsOf(query: TaskQuery): string[] {
   switch (query.kind) {
     case "code":
-      return query.code;
+      return [query.code];
     case "epic":
-      return query.letters;
+      return [`${query.letters}:`, `${query.letters}-`];
     case "words":
-      return [...query.terms].sort((left, right) => right.length - left.length)[0]!;
+      return [query.terms.join(" ")];
   }
 }
 
@@ -88,6 +92,18 @@ export function createTaskSearch(sdk: Sdk) {
     return list;
   };
 
+  /**
+   * Every task one project's search returns. Unpaged, because the ranking
+   * keeps only title and key matches, and a page cut by description matches
+   * would drop the very task asked for. One busy or broken project hides only
+   * its own tasks.
+   */
+  const readAll = (projectId: string, search: string): Promise<z.infer<typeof taskSchema>[]> =>
+    call("listAllTasks", { projectId, search }, z.object({ tasks: z.array(taskSchema) })).then(
+      (result) => result.tasks,
+      () => [],
+    );
+
   const read = async (query: TaskQuery): Promise<FindTasksResult> => {
     let list: z.infer<typeof projectSchema>[];
     try {
@@ -95,21 +111,9 @@ export function createTaskSearch(sdk: Sdk) {
     } catch {
       return { available: false, tasks: [], more: 0 };
     }
-    const search = searchTextOf(query);
+    const searches = searchTextsOf(query);
     const rows = await Promise.all(
-      list.map(async (project) => {
-        try {
-          const { tasks } = await call(
-            "listTasks",
-            { projectId: project.id, search, limit: SEARCH_LIMIT },
-            z.object({ tasks: z.array(taskSchema) }),
-          );
-          return tasks;
-        } catch {
-          // One busy or broken project hides only its own tasks.
-          return [];
-        }
-      }),
+      list.flatMap((project) => searches.map((search) => readAll(project.id, search))),
     );
     const ranked = rankTasks(rows.flat(), query);
     const shown = ranked.slice(0, SHOWN);

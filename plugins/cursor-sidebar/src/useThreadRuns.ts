@@ -78,13 +78,14 @@ async function flush(rpc: Rpc) {
 /**
  * The thread's latest model and, while `working`, its turn start. Undefined
  * until the first answer arrives; null when the server had nothing for it.
+ * `enabled` false asks nothing and keeps whatever an earlier ask cached.
  */
-export function useThreadRun(thread: PluginSidebarThread, working: boolean): ThreadRun | null | undefined {
+export function useThreadRun(thread: PluginSidebarThread, working: boolean, enabled = true): ThreadRun | null | undefined {
   const rpc = useRpc<typeof cursorSidebarRpcContract>();
   // A finished turn moves latestAttentionAt, and a new one flips `working`.
   const version = `${working ? "working" : "idle"}:${thread.latestAttentionAt}`;
   useEffect(() => {
-    ask(rpc, thread.id, { providerId: thread.providerId, working, version });
-  }, [rpc, thread.id, thread.providerId, working, version]);
+    if (enabled) ask(rpc, thread.id, { providerId: thread.providerId, working, version });
+  }, [enabled, rpc, thread.id, thread.providerId, working, version]);
   return useSyncExternalStore(subscribe, () => answers.get(thread.id)?.run);
 }

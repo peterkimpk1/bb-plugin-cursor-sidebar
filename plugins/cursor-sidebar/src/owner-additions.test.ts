@@ -5,6 +5,7 @@ import type { DecisionRow, UndeliveredAnswer } from "./server";
 import { findThreads } from "./find";
 import { coerceSidebarView } from "./sidebar-view";
 import { rankTasks, taskQueryOf, type TaskCandidate } from "./task-match";
+import { createTaskSearch } from "./task-search";
 import { shownKind, waitingCounts, waitingItems } from "./waiting";
 
 function thread(id: string, updatedAt: number, overrides: Partial<PluginSidebarThread> = {}): PluginSidebarThread {
@@ -140,6 +141,54 @@ test("epic letters list the epic, then its open slices, then finished ones", () 
     query,
   );
   assert.deepEqual(ranked.map((row) => row.key), ["NM-12", "NM-11", "NM-10", "NM-13"]);
+});
+
+/**
+ * A Tasks plugin with one project of 600 tasks whose descriptions mention the
+ * epic, then the epic and a slice last in board order. Its search works like
+ * the real one: every term, case-insensitive, over title, description and key;
+ * listTasks stops at its limit.
+ */
+function fakeTasks() {
+  const rows = [
+    ...Array.from({ length: 600 }, (_, index) => ({
+      key: `NM-${index + 1}`, title: `Chore ${index + 1}`, description: "Follows up FV and FV: work",
+    })),
+    { key: "NM-900", title: "FV: Factory views in BB", description: "" },
+    { key: "NM-901", title: "FV-2: Inbox filters", description: "" },
+  ].map((row, index) => ({
+    ...row, id: row.key, projectId: "p1", status: "todo", updatedAt: `2026-12-${String((index % 28) + 1).padStart(2, "0")}`,
+  }));
+  const matching = (search: string) => {
+    const terms = search.toLowerCase().split(/\s+/).filter(Boolean);
+    return rows.filter((row) => terms.every((term) => `${row.title}\n${row.description}\n${row.key}`.toLowerCase().includes(term)));
+  };
+  const answer = (method: string, input: { search: string; limit?: number }) => {
+    switch (method) {
+      case "listProjects":
+        return { projects: [{ id: "p1", prefix: "NM", name: "npi-manager" }] };
+      case "listAllTasks":
+        return { tasks: matching(input.search) };
+      case "listTasks":
+        return { tasks: matching(input.search).slice(0, input.limit ?? 100), nextCursor: "next" };
+      case "listTaskThreads":
+        return { taskThreads: [] };
+      default:
+        throw new Error(`unexpected ${method}`);
+    }
+  };
+  return {
+    plugins: {
+      callRpc: async ({ method, input, outputSchema }: { method: string; input: never; outputSchema: { parse(value: unknown): unknown } }) =>
+        outputSchema.parse(answer(method, input)),
+    },
+  } as unknown as Parameters<typeof createTaskSearch>[0];
+}
+
+test("epic letters find the epic even when hundreds of descriptions mention it first", async () => {
+  const found = await createTaskSearch(fakeTasks()).find("fv");
+  assert.equal(found.available, true);
+  assert.deepEqual(found.tasks.map((row) => row.key), ["NM-900", "NM-901"]);
 });
 
 test("words match task titles, never descriptions alone, and too short a query asks nothing", () => {
