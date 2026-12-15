@@ -60,7 +60,13 @@ import {
   ThreadAge,
   ThreadLeadIcon,
   ThreadLeadStatus,
+  WorkingFor,
 } from "./StatusSlot";
+import { DiscordChannelMark } from "./DiscordChannelMark";
+import { MachineGlyph } from "./MachineGlyph";
+import { machineKind, type MachineKind } from "./machine";
+import { isRunningTurn, modelLine } from "./thread-run";
+import { useThreadRun } from "./useThreadRuns";
 import { hasStatusGlyph } from "./StatusGlyph";
 import {
   pageGroupRows,
@@ -168,6 +174,8 @@ export interface TreeContext {
   folderDropTarget: string | null;
   /** The thread under the pointer's center band: a nest drop is pending. */
   childDropTarget: string | null;
+  /** The Discord channel of each run the Discord plugin started, by thread id. */
+  discordChannels?: ReadonlyMap<string, string>;
 }
 
 
@@ -705,7 +713,7 @@ function labelsMatch(value: string | null, groupLabel: string | null): boolean {
   return value.trim().toLowerCase() === groupLabel.trim().toLowerCase();
 }
 
-function ThreadRow({
+export function ThreadRow({
   row,
   section,
   shelf,
@@ -716,6 +724,7 @@ function ThreadRow({
   groupedHostId = null,
   showProjectIcon = false,
   isChild = false,
+  context = null,
 }: {
   row: ReturnType<typeof flattenShelf>[number];
   section: ProjectSectionData;
@@ -733,6 +742,12 @@ function ThreadRow({
    */
   showProjectIcon?: boolean;
   isChild?: boolean;
+  /**
+   * A flat list's line under the title (owning bot, project, parent), for rows
+   * listed away from their tree: Find and the Inbox. It takes the place of the
+   * workspace, branch and machine after the model.
+   */
+  context?: string | null;
 }) {
   const actions = useThreadMutations();
   const archiveThread = useArchiveThread(row.thread);
@@ -770,20 +785,46 @@ function ThreadRow({
   // Under an Environment heading the group already names the host/workspace,
   // so the row keeps branch (and any non-matching host) instead of repeating ARCH.
   const hideGroupedHost = groupedHostId !== null && native.host?.id === groupedHostId;
-  const secondary = [
-    ctx.view.show.environment ? workspace : null,
-    ctx.view.show.branch ? branch : null,
-    hideGroupedHost ? null : location,
-  ].filter(Boolean).join(" · ");
-  const secondaryTitle = [
-    ctx.view.show.environment && workspace !== null ? workspacePath : null,
-    ctx.view.show.branch ? branch : null,
-    hideGroupedHost ? null : location,
-  ].filter(Boolean).join(" · ");
-  const secondaryMobile = [
-    ctx.view.show.environment ? workspace : null,
-    ctx.view.show.branch ? branch : null,
-  ].filter(Boolean).join(" · ");
+  // A Mac mini or a laptop shows as a glyph at the head of the line, its name
+  // in the hover text; any other machine keeps its name in the line.
+  const machineName = hideGroupedHost ? null : location ?? null;
+  const machineType: MachineKind | null = cloudHostName === null ? machineKind(machineName) : null;
+  const shownLocation = machineType === null ? machineName : null;
+  // Line two leads with the model the thread last ran ("Opus 5.5 high"). While
+  // a turn runs, the age slot counts how long it has been going.
+  const running = isRunningTurn(thread);
+  const run = useThreadRun(native, running);
+  const model = ctx.view.show.model ? modelLine(run) : null;
+  const join = (parts: readonly (string | null)[]) => parts.filter(Boolean).join(" · ");
+  const secondaryText =
+    context !== null
+      ? join([model, context])
+      : join([model, ctx.view.show.environment ? workspace : null, ctx.view.show.branch ? branch : null, shownLocation]);
+  // Hold the line open until the model arrives, so rows do not grow under the pointer.
+  const secondary = secondaryText || (ctx.view.show.model && run === undefined ? "\u00a0" : "");
+  const secondaryTitle = join([
+    machineType !== null ? machineName : null,
+    context !== null
+      ? secondaryText
+      : join([
+          model,
+          ctx.view.show.environment && workspace !== null ? workspacePath ?? workspace : null,
+          ctx.view.show.branch ? branch : null,
+          shownLocation,
+        ]),
+  ]);
+  const secondaryMobile =
+    context !== null ? secondaryText : join([model, ctx.view.show.environment ? workspace : null, ctx.view.show.branch ? branch : null]);
+  // A run started from Discord leads its second line with the Discord mark and channel.
+  const discordChannel = ctx.view.show.discord ? ctx.discordChannels?.get(thread.id) ?? null : null;
+  const lineHead = (rest: string) => (
+    <>
+      {discordChannel === null ? null : <DiscordChannelMark channel={discordChannel} last={rest.trim() === "" && machineType === null} />}
+      {machineType === null ? null : <MachineGlyph kind={machineType} />}
+    </>
+  );
+  const hasSecondary = secondary !== "" || discordChannel !== null || machineType !== null;
+  const secondaryLabel = join([discordChannel === null ? null : `Discord #${discordChannel}`, secondaryTitle]);
   const cloudHostTitle = cloudHostName !== null ? `Cloud machine: ${cloudHostName}` : null;
   // The resting slot speaks for the whole subtree, so a collapsed parent still
   // shows a running or attention-seeking descendant instead of hiding it.
@@ -1008,7 +1049,7 @@ function ThreadRow({
           data-reorder-scope={scope}
           className={cn(
             "cs-row group/row relative flex items-center rounded-md py-1",
-            secondary && "cs-workspace-row",
+            hasSecondary && "cs-workspace-row",
             "min-h-7 max-md:min-h-11 pointer-coarse:min-h-11",
             // The row is the drag surface, but it reads as a link: the title
             // inherits the hand so it never swaps in a caret.
@@ -1122,7 +1163,7 @@ function ThreadRow({
             ) : null}
           </span>
 
-          <div className={cn("cs-row-text pointer-events-none flex min-w-0 flex-1 flex-col items-start", secondary ? "gap-0 leading-none" : "gap-0")}>
+          <div className={cn("cs-row-text pointer-events-none flex min-w-0 flex-1 flex-col items-start", hasSecondary ? "gap-0 leading-none" : "gap-0")}>
           <div className="cs-thread-titleline flex w-full min-w-0 items-center">
           <InlineThreadTitle
             thread={thread}
@@ -1143,7 +1184,7 @@ function ThreadRow({
             )}
           />
           </div>
-          {secondary ? <span className="cs-thread-info mt-px block w-full overflow-hidden whitespace-nowrap text-2xs leading-none text-[color:var(--bbs-text-secondary)]" aria-label={secondaryTitle}><span className="cs-secondary-desktop">{secondary}</span><span className="cs-secondary-mobile hidden">{secondaryMobile}</span></span> : null}
+          {hasSecondary ? <span className="cs-thread-info mt-px block w-full overflow-hidden text-ellipsis whitespace-nowrap text-2xs leading-none text-[color:var(--bbs-text-secondary)]" title={secondaryLabel} aria-label={secondaryLabel}><span className="cs-secondary-desktop">{lineHead(secondary)}{secondary}</span><span className="cs-secondary-mobile hidden">{lineHead(secondaryMobile)}{secondaryMobile}</span></span> : null}
           </div>
 
           <div className="cs-row-trail relative flex shrink-0 items-center justify-end">
@@ -1207,6 +1248,8 @@ function ThreadRow({
                     {activeChildCount}
                   </span>
                 </span>
+              ) : running && run?.turnStartedAt != null ? (
+                <WorkingFor startedAt={run.turnStartedAt} now={ctx.now} />
               ) : ctx.view.show.updated ? (
                 <ThreadAge thread={statusThread} now={ctx.now} />
               ) : null}
