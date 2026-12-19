@@ -26,7 +26,7 @@ import { useMergeReady } from "./merge-ready";
 import { ProviderMark } from "./ProviderMark";
 import type { cursorSidebarRpcContract } from "./server";
 import { useDecisions } from "./useDecisions";
-import { waitingCounts, waitingItems } from "./waiting";
+import { WAITING_LABEL, waitingCounts, waitingItems, type WaitingKind } from "./waiting";
 
 /** Threads the Inbox may list: not archived, and not a plugin's hidden helper. */
 function listed(threads: readonly PluginSidebarThread[]): PluginSidebarThread[] {
@@ -48,21 +48,22 @@ export function useInboxItems(watching: boolean) {
   return { items, decisions, refetchMerge: merges.refetch, threadsLoading: sidebar.status === "loading", projects: sidebar.projects };
 }
 
-// The open item's title, for the title bar's breadcrumb. The page works it out
-// from its own data, so the breadcrumb hook reads it here instead of reading
-// the Inbox a second time.
-let openTitle: string | null = null;
-const titleListeners = new Set<() => void>();
-function publishOpenTitle(title: string | null) {
-  if (openTitle === title) return;
-  openTitle = title;
-  for (const notify of titleListeners) notify();
+// The open item's title and kind, for the title bar's breadcrumb. The page works
+// them out from its own data, so the breadcrumb hook reads them here instead of
+// reading the Inbox a second time.
+type OpenItem = { title: string; kind: WaitingKind };
+let openItem: OpenItem | null = null;
+const openItemListeners = new Set<() => void>();
+function publishOpenItem(next: OpenItem | null) {
+  if (openItem?.title === next?.title && openItem?.kind === next?.kind) return;
+  openItem = next;
+  for (const notify of openItemListeners) notify();
 }
-const subscribeTitle = (listener: () => void) => {
-  titleListeners.add(listener);
-  return () => titleListeners.delete(listener);
+const subscribeOpenItem = (listener: () => void) => {
+  openItemListeners.add(listener);
+  return () => openItemListeners.delete(listener);
 };
-const readTitle = () => openTitle;
+const readOpenItem = () => openItem;
 
 function InboxChat({ threadId }: { threadId: string }) {
   return <ThreadChat threadId={threadId} variant="timeline" layout="contained" className="min-h-0 flex-1" />;
@@ -123,12 +124,13 @@ export function InboxPanel({ subPath }: PluginNavPanelProps) {
     [],
   );
 
-  const openItem = route.page === "item" ? items.find((item) => item.id === route.id) : undefined;
-  const title = openItem === undefined ? null : itemLine(openItem).title;
+  const opened = route.page === "item" ? items.find((item) => item.id === route.id) : undefined;
+  const title = opened === undefined ? null : itemLine(opened).title;
+  const kind = opened?.kind ?? null;
   useEffect(() => {
-    publishOpenTitle(title);
-    return () => publishOpenTitle(null);
-  }, [title]);
+    publishOpenItem(title === null || kind === null ? null : { title, kind });
+    return () => publishOpenItem(null);
+  }, [kind, title]);
 
   return <InboxPage route={route} items={items} decisions={decisions} threadsLoading={threadsLoading} host={host} />;
 }
@@ -146,14 +148,22 @@ export function useInboxBadge(): ExperimentalBadge | null {
   };
 }
 
-/** "Inbox / the item's title" on an item page; the panel's own title on the list. */
+/**
+ * An item page reads "Inbox / Decide > the item's title": BB draws the panel's
+ * name itself, so the first crumb here is the item's kind, which leads back to
+ * that tab of the list. The list adds nothing to the panel's own title.
+ */
 export function useInboxPageTitle({ subPath }: PluginNavPanelProps): ExperimentalPageTitle | null {
   const pluginId = usePluginId();
-  const title = useSyncExternalStore(subscribeTitle, readTitle, readTitle);
+  const open = useSyncExternalStore(subscribeOpenItem, readOpenItem, readOpenItem);
   const route = parseInboxRoute(subPath);
   if (route.page !== "item") return null;
+  if (open === null) return { breadcrumbs: [{ label: "Item" }], windowTitle: "Inbox" };
   return {
-    breadcrumbs: [{ label: "Inbox", to: `/plugins/${pluginId}/${INBOX_PANEL}` }, { label: title ?? "Item" }],
-    windowTitle: title === null ? "Inbox" : `${title} · Inbox`,
+    breadcrumbs: [
+      { label: WAITING_LABEL[open.kind], to: `/plugins/${pluginId}/${INBOX_PANEL}/${inboxRoutePath({ page: "list", kind: open.kind })}` },
+      { label: open.title },
+    ],
+    windowTitle: `${open.title} · Inbox`,
   };
 }

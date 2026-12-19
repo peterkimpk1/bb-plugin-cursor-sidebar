@@ -25,6 +25,8 @@ import { WAITING_LABEL, type WaitingItem } from "./waiting";
 
 /** Enter is ignored this long after the page opens, so the press that opened it cannot also act on it. */
 const ENTER_ARMS_AFTER_MS = 400;
+/** A prompt longer than this reads as a paragraph, so it is set as body text, not as a heading. */
+const LONG_PROMPT = 180;
 
 type AskState = { status: "none" } | { status: "loading" } | { status: "ready"; ask: Ask | null } | { status: "failed"; reason: string };
 
@@ -303,7 +305,7 @@ export function InboxItem({
           </div>
         </div>
         {hasChat ? (
-          <section aria-label="The run’s conversation" className="flex min-h-0 flex-1 flex-col" data-inbox-chat="">
+          <section aria-label="The run’s conversation" className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-2" data-inbox-chat="">
             <host.Chat threadId={thread.id} />
           </section>
         ) : null}
@@ -468,7 +470,7 @@ function ItemContext({ item, askState, host }: { item: WaitingItem; askState: As
           <div className="flex flex-col gap-3">
             {ask.questions.map((question) => (
               <div key={question.id}>
-                <p className="text-base font-medium leading-6">{question.prompt}</p>
+                <p className={question.prompt.length > LONG_PROMPT ? "text-sm leading-6" : "text-base font-medium leading-6"}>{question.prompt}</p>
                 {question.options.length > 0 ? (
                   <ul className="mt-1.5 flex flex-col gap-1">
                     {question.options.map((option) => (
