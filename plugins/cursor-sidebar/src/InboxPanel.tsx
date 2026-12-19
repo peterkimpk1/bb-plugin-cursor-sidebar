@@ -1,0 +1,159 @@
+/**
+ * The Inbox as a BB nav panel: the page in the main window, its count on the
+ * navigation entry, and its breadcrumb in the title bar. This file is the
+ * wiring to BB; the page itself is `InboxPage`, which knows nothing of the SDK.
+ */
+import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { toast } from "sonner";
+import {
+  experimental_usePluginId as usePluginId,
+  experimental_useSidebarThreads as useSidebarThreads,
+  ThreadChat,
+  useBbNavigate,
+  useRpc,
+  useSdk,
+  type ExperimentalBadge,
+  type ExperimentalPageTitle,
+  type PluginNavPanelProps,
+  type PluginSidebarThread,
+} from "@get-bb/plugin-sdk/app";
+import { useFindChromeMount } from "./find-chrome";
+import { visibleInboxThreads } from "./inbox";
+import { firstAsk, inboxRoutePath, itemLine, parseInboxRoute } from "./inbox-model";
+import { INBOX_PANEL } from "./inbox-open";
+import { InboxPage, type InboxHost } from "./InboxPage";
+import { useMergeReady } from "./merge-ready";
+import { ProviderMark } from "./ProviderMark";
+import type { cursorSidebarRpcContract } from "./server";
+import { useDecisions } from "./useDecisions";
+import { waitingCounts, waitingItems } from "./waiting";
+
+/** Threads the Inbox may list: not archived, and not a plugin's hidden helper. */
+function listed(threads: readonly PluginSidebarThread[]): PluginSidebarThread[] {
+  return visibleInboxThreads(threads).filter((thread) => !thread.isHidden);
+}
+
+/**
+ * Everything that waits on you, from BB's thread list, Opsdesk's decisions and
+ * GitHub PR Status. `watching` is true while the list is on screen, which
+ * reads decisions more often.
+ */
+export function useInboxItems(watching: boolean) {
+  const sidebar = useSidebarThreads();
+  const threads = useMemo(() => listed(sidebar.threads), [sidebar.threads]);
+  const decisions = useDecisions(watching);
+  const merges = useMergeReady(threads);
+  const sources = decisions.state.status === "ready" ? decisions.state.projects : null;
+  const items = useMemo(() => waitingItems(threads, sources ?? [], merges.ready), [merges.ready, sources, threads]);
+  return { items, decisions, refetchMerge: merges.refetch, threadsLoading: sidebar.status === "loading", projects: sidebar.projects };
+}
+
+// The open item's title, for the title bar's breadcrumb. The page works it out
+// from its own data, so the breadcrumb hook reads it here instead of reading
+// the Inbox a second time.
+let openTitle: string | null = null;
+const titleListeners = new Set<() => void>();
+function publishOpenTitle(title: string | null) {
+  if (openTitle === title) return;
+  openTitle = title;
+  for (const notify of titleListeners) notify();
+}
+const subscribeTitle = (listener: () => void) => {
+  titleListeners.add(listener);
+  return () => titleListeners.delete(listener);
+};
+const readTitle = () => openTitle;
+
+function InboxChat({ threadId }: { threadId: string }) {
+  return <ThreadChat threadId={threadId} variant="timeline" layout="contained" className="min-h-0 flex-1" />;
+}
+
+export function InboxPanel({ subPath }: PluginNavPanelProps) {
+  const route = useMemo(() => parseInboxRoute(subPath), [subPath]);
+  const { items, decisions, refetchMerge, threadsLoading, projects } = useInboxItems(route.page === "list");
+  useFindChromeMount("inboxPanels");
+
+  const sdk = useSdk();
+  const rpc = useRpc<typeof cursorSidebarRpcContract>();
+  const navigate = useBbNavigate();
+  const projectNames = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);
+  // The host object is built once and reads the latest of everything through
+  // this ref, so the page's effects do not re-run on every render.
+  const live = useRef({ sdk, rpc, navigate, projectNames, refetchMerge });
+  live.current = { sdk, rpc, navigate, projectNames, refetchMerge };
+
+  const host = useMemo<InboxHost>(
+    () => ({
+      go: (target, options) =>
+        live.current.navigate.toPluginPanel(INBOX_PANEL, { subPath: inboxRoutePath(target), ...(options?.replace ? { replace: true } : {}) }),
+      openThread: (threadId) => live.current.navigate.toThread(threadId),
+      openUrl: (url) => {
+        live.current.navigate.openUrl(url);
+      },
+      // The same route Opsdesk links to.
+      taskHref: (taskKey) => `/plugins/tasks/tasks/task/${encodeURIComponent(taskKey)}`,
+      Chat: InboxChat,
+      ProviderMark,
+      projectName: (projectId) => live.current.projectNames.get(projectId) ?? null,
+      asks: async (threadId) => firstAsk(await live.current.sdk.threads.interactions.list({ threadId })),
+      resolveAsk: async (threadId, interactionId, resolution) => {
+        await live.current.sdk.threads.interactions.resolve({ threadId, interactionId, resolution });
+      },
+      // The person's own message, through BB's thread send: BB decides whether
+      // it starts a turn, steers the running one or queues.
+      sendMessage: async (threadId, text) => {
+        await live.current.sdk.threads.send({ threadId, input: [{ type: "text", text, mentions: [] }], mode: "auto" });
+      },
+      retryRun: async (threadId) => {
+        await live.current.sdk.threads.retry({ threadId });
+      },
+      markSeen: async (threadId) => {
+        await live.current.sdk.threads.markRead({ threadId });
+      },
+      merge: async (environmentId, method) => {
+        const result = await live.current.rpc.call("mergePullRequest", { environmentId, method });
+        if (!result.ok) throw new Error(result.error ?? "GitHub PR Status did not merge the pull request.");
+        live.current.refetchMerge(environmentId);
+      },
+      notify: (tone, title, description) => {
+        toast[tone](title, description === undefined ? undefined : { description });
+      },
+      now: () => Date.now(),
+    }),
+    [],
+  );
+
+  const openItem = route.page === "item" ? items.find((item) => item.id === route.id) : undefined;
+  const title = openItem === undefined ? null : itemLine(openItem).title;
+  useEffect(() => {
+    publishOpenTitle(title);
+    return () => publishOpenTitle(null);
+  }, [title]);
+
+  return <InboxPage route={route} items={items} decisions={decisions} threadsLoading={threadsLoading} host={host} />;
+}
+
+/** The count on the Inbox's navigation entry: what waits on you, red when something is overdue or broken. */
+export function useInboxBadge(): ExperimentalBadge | null {
+  const { items } = useInboxItems(false);
+  const counts = useMemo(() => waitingCounts(items), [items]);
+  if (counts.all === 0) return null;
+  const pressing = counts.overdue > 0 || counts.fix > 0;
+  return {
+    count: counts.all,
+    tone: pressing ? "critical" : "neutral",
+    label: `${counts.all} waiting on you${counts.overdue > 0 ? `, ${counts.overdue} overdue` : ""}`,
+  };
+}
+
+/** "Inbox / the item's title" on an item page; the panel's own title on the list. */
+export function useInboxPageTitle({ subPath }: PluginNavPanelProps): ExperimentalPageTitle | null {
+  const pluginId = usePluginId();
+  const title = useSyncExternalStore(subscribeTitle, readTitle, readTitle);
+  const route = parseInboxRoute(subPath);
+  if (route.page !== "item") return null;
+  return {
+    breadcrumbs: [{ label: "Inbox", to: `/plugins/${pluginId}/${INBOX_PANEL}` }, { label: title ?? "Item" }],
+    windowTitle: title === null ? "Inbox" : `${title} · Inbox`,
+  };
+}

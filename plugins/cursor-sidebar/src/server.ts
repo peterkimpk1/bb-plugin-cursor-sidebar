@@ -23,7 +23,7 @@ import { createCloudHostWatcher } from "./cloud-hosts";
 import { registerIconCli } from "./icon-cli";
 import { coerceSidebarView } from "./sidebar-view";
 import { answerResultSchema, createDecisionsBridge, decisionAnswerSchema, decisionsResultSchema } from "./decisions-bridge";
-import { BOTS_PLUGIN_ID, DISCORD_PLUGIN_ID } from "./owner-plugins";
+import { BOTS_PLUGIN_ID, DISCORD_PLUGIN_ID, GITHUB_PR_STATUS_PLUGIN_ID } from "./owner-plugins";
 import { createTaskSearch, findTasksResultSchema } from "./task-search";
 import { createThreadRunReader } from "./thread-runs-reader";
 
@@ -299,6 +299,11 @@ export const cursorSidebarRpcContract = defineRpcContract({
   acknowledgeDecisionDelivery: {
     // Leave an answer undelivered on purpose.
     input: decisionTargetSchema,
+    output: z.object({ ok: z.boolean(), error: z.string().nullable() }),
+  },
+  mergePullRequest: {
+    // The Inbox's Merge: GitHub PR Status merges the environment's pull request.
+    input: z.object({ environmentId: z.string().trim().min(1), method: z.enum(["merge", "squash", "rebase"]) }),
     output: z.object({ ok: z.boolean(), error: z.string().nullable() }),
   },
   findTasks: {
@@ -756,6 +761,24 @@ export default function plugin(bb: BbPluginApi) {
     },
     acknowledgeDecisionDelivery(input) {
       return decisions.acknowledgeDelivery(input);
+    },
+    async mergePullRequest(input) {
+      try {
+        await bb.sdk.plugins.callRpc({
+          pluginId: GITHUB_PR_STATUS_PLUGIN_ID,
+          method: "merge",
+          input,
+          outputSchema: z.object({ message: z.string() }),
+        });
+      } catch (cause) {
+        // GitHub's own refusal (a failing check, a conflict, branch protection) reads as it was given.
+        return { ok: false, error: cause instanceof Error ? cause.message : String(cause) };
+      }
+      // The merged row leaves the Inbox on the next read; ask for that read now, and never fail the merge over it.
+      void bb.sdk.plugins
+        .callRpc({ pluginId: GITHUB_PR_STATUS_PLUGIN_ID, method: "refresh", input: { environmentId: input.environmentId }, outputSchema: z.unknown() })
+        .catch(() => {});
+      return { ok: true, error: null };
     },
     findTasks({ query }) {
       return taskSearch.find(query);

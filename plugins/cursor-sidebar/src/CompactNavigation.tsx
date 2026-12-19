@@ -12,10 +12,10 @@ import {
   focusedMachine,
   setFindQuery,
   setMachineFocus,
-  toggleInbox,
   useFindChrome,
   useFindChromeMount,
 } from "./find-chrome";
+import { useOpenInbox } from "./inbox-open";
 import { NavigationNotice } from "./NavigationNotice";
 
 const MENU_ITEM =
@@ -60,6 +60,7 @@ export function CompactNavigationHeader({ controlSize }: ExperimentalSidebarHead
   useFindChromeMount("headers");
   useFindChromeMount("findHeaders", ownsRow && chrome.lists > 0);
   const state = useSidebarNavigation();
+  const openInbox = useOpenInbox();
   if (chrome.lists === 0) {
     const search = state.items.find((item) => item.action.kind === "search-threads");
     if (search === undefined) return <div ref={root} className="flex w-full min-w-0 items-center" />;
@@ -85,8 +86,8 @@ export function CompactNavigationHeader({ controlSize }: ExperimentalSidebarHead
     <>
       <MachineToggles machines={chrome.machines} focus={focusedMachine(chrome)} onFocus={setMachineFocus} height={height} />
       <InboxToggle
-        on={chrome.inboxOn && chrome.query.trim() === ""}
-        onChange={toggleInbox}
+        on={chrome.inboxPanels > 0}
+        onOpen={openInbox}
         count={chrome.waiting}
         overdue={chrome.overdue}
         height={height}
