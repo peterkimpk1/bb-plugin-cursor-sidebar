@@ -11,7 +11,7 @@ function typingIn(target: EventTarget | null): boolean {
 }
 
 /**
- * Find, then whatever sits beside it (the Inbox). It sits on the rows' grid,
+ * Find, then whatever sits beside it (the Inbox button). It sits on the rows' grid,
  * above the list or in a header row bb gives over whole: its icon on their icon
  * column, its text on their text column, and the Inbox's mark on their
  * trailing edge. While Find holds a query, the list below shows the matches
@@ -100,19 +100,20 @@ export function FindBar({
 }
 
 /**
- * The Inbox toggle: its mark and the number waiting on you. Pressed, the list
- * below is the Inbox. It sits beside Find, or in the header row beside bb's
- * back/forward at bb's control size (`height`).
+ * The Inbox button: its mark and the number waiting on you. It opens the
+ * Inbox page in the main window, and reads as pressed while that page is
+ * open. It sits beside Find, or in the header row beside bb's back/forward at
+ * bb's control size (`height`).
  */
 export function InboxToggle({
   on,
-  onChange,
+  onOpen,
   count,
   overdue,
   height,
 }: {
   on: boolean;
-  onChange: (on: boolean) => void;
+  onOpen: () => void;
   count: number;
   overdue: number;
   height?: number;
@@ -121,10 +122,11 @@ export function InboxToggle({
   return (
     <button
       type="button"
+      aria-current={on ? "page" : undefined}
       aria-pressed={on}
       aria-label={label}
-      title={on ? "Back to the list" : label}
-      onClick={() => onChange(!on)}
+      title={on ? label : `Open the Inbox. ${label}`}
+      onClick={onOpen}
       data-inbox-toggle=""
       style={height === undefined ? undefined : { height }}
       className={cn(

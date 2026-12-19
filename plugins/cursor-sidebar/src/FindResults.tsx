@@ -1,7 +1,7 @@
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import { Empty } from "./DecisionCards";
+import { Empty } from "./SidebarEmpty";
 import { FlatThreadList } from "./FlatThreadList";
 import type { TaskResult } from "./server";
 import { taskQueryOf, type TaskStatus } from "./task-match";

@@ -140,7 +140,8 @@ import { FindBar, InboxToggle, MachineToggles } from "./FindBar";
 import { FindResults } from "./FindResults";
 import { findThreads } from "./find";
 import { flatContext } from "./FlatThreadList";
-import { InboxView } from "./InboxView";
+import { useOpenInbox } from "./inbox-open";
+import { useMergeReady } from "./merge-ready";
 import { machineOfThread, shortMachineName, tallyMachines } from "./machine";
 import { isRunningTurn } from "./thread-run";
 import { useBots } from "./useBots";
@@ -154,7 +155,6 @@ import {
   publishWaiting,
   setFindQuery,
   setMachineFocus,
-  toggleInbox,
   useFindChrome,
   useFindChromeMount,
 } from "./find-chrome";
@@ -1262,7 +1262,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     [ctx, projects, sections],
   );
 
-  // Find and the Inbox list threads away from their tree. Each row there
+  // Find lists threads away from their tree. Each row there
   // speaks only for itself: its own status, no folding, no drag.
   const flatCtx = useMemo<TreeContext>(
     () => ({
@@ -1332,7 +1332,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   );
 
   // Find: threads matched on the words a row shows, and BB Tasks by key, code or title.
-  const { query, inboxOn } = chrome;
+  const { query } = chrome;
   const searching = query.trim().length > 0;
   const foundThreads = useMemo(
     () =>
@@ -1356,11 +1356,14 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   );
   const foundTasks = useTaskSearch(query);
 
-  // The Inbox: what waits on you, by the action it needs.
-  const decisions = useDecisions(inboxOn);
+  // The Inbox's count: what waits on you. The Inbox itself is a page in the
+  // main window; the button beside Find opens it.
+  const decisions = useDecisions(false);
+  const merges = useMergeReady(visible);
+  const openInbox = useOpenInbox();
   const waiting = useMemo(
-    () => waitingItems(visible, decisions.state.status === "ready" ? decisions.state.projects : []),
-    [decisions.state, visible],
+    () => waitingItems(visible, decisions.state.status === "ready" ? decisions.state.projects : [], merges.ready),
+    [decisions.state, merges.ready, visible],
   );
   const waitingTally = useMemo(() => waitingCounts(waiting), [waiting]);
   useEffect(() => publishWaiting(waitingTally.all, waitingTally.overdue), [waitingTally.all, waitingTally.overdue]);
@@ -1739,8 +1742,11 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
             <>
               <MachineToggles machines={machineTallies} focus={machineFocus} onFocus={setMachineFocus} />
               <InboxToggle
-                on={inboxOn && !searching}
-                onChange={toggleInbox}
+                on={chrome.inboxPanels > 0}
+                onOpen={() => {
+                  openInbox();
+                  onNavigate();
+                }}
                 count={waitingTally.all}
                 overdue={waitingTally.overdue}
               />
@@ -1778,8 +1784,6 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
           contextOf={flatContextOf}
           onOpenThread={openThread}
         />
-      ) : inboxOn ? (
-        <InboxView items={waiting} decisions={decisions} ctx={flatCtx} contextOf={flatContextOf} />
       ) : (<>
       {projectBoards.length === 0 ? null : (
       <div className="cs-managers pt-2">

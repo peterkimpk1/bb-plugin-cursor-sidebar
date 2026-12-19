@@ -10,6 +10,8 @@ import {
   CompactNavigationHeader,
 } from "./src/CompactNavigation";
 import { CursorNavigation } from "./src/CursorNavigation";
+import { INBOX_PANEL } from "./src/inbox-open";
+import { InboxPanel, useInboxBadge, useInboxPageTitle } from "./src/InboxPanel";
 import { SidebarSettings } from "./src/SidebarSettings";
 
 export default definePluginApp((app) => {
@@ -47,6 +49,18 @@ export default definePluginApp((app) => {
     label: "Plugins",
     icon: "Plug02",
     component: CompactNavigationFooter,
+  });
+
+  // The Inbox: what waits on you, as a page in the main window. Its entry sits
+  // with BB's other destinations and carries the count.
+  app.slots.navPanel({
+    id: INBOX_PANEL,
+    title: "Inbox",
+    icon: "Inbox",
+    path: INBOX_PANEL,
+    component: InboxPanel,
+    experimental_useBadge: useInboxBadge,
+    experimental_usePageTitle: useInboxPageTitle,
   });
 
   app.slots.settingsSection({

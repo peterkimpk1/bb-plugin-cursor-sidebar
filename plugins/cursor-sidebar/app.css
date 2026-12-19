@@ -943,3 +943,37 @@ html.dark {
   color: var(--bbs-red);
   background-color: color-mix(in oklab, var(--bbs-red) 16%, transparent);
 }
+
+/* The Inbox page (main window). One row is source, what it is, what it waits
+   for, and how long; on a phone the row stacks. */
+.cs-inbox-row {
+  grid-template-columns: minmax(0, 11rem) minmax(0, 1fr) minmax(0, 10.5rem) 2.75rem;
+  grid-template-areas: "source what note when";
+}
+@media (max-width: 767px) {
+  .cs-inbox-row {
+    grid-template-columns: minmax(0, 1fr) auto;
+    grid-template-areas:
+      "source when"
+      "what what"
+      "note note";
+    row-gap: 2px;
+  }
+}
+/* The dock rises into place when the item opens, and again when it opens into a form. */
+@keyframes cs-inbox-dock-in {
+  from {
+    opacity: 0;
+    transform: translateY(8px) scale(0.98);
+  }
+}
+.cs-inbox-dock-pill,
+.cs-inbox-dock-form {
+  animation: cs-inbox-dock-in 180ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+@media (prefers-reduced-motion: reduce) {
+  .cs-inbox-dock-pill,
+  .cs-inbox-dock-form {
+    animation: none;
+  }
+}

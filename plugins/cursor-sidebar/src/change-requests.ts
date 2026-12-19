@@ -31,7 +31,21 @@ export const githubPrStatus = {
             url: z.string(),
             state: z.enum(["draft", "open", "merged", "closed"]),
             attention: z.string(),
-            checks: z.object({ state: z.string() }).nullish().catch(null),
+            checks: z
+              .object({
+                state: z.string(),
+                totalCount: z.number().optional().catch(undefined),
+                passedCount: z.number().optional().catch(undefined),
+              })
+              .nullish()
+              .catch(null),
+            // What the Inbox reads to offer a merge; an older GitHub PR Status sends none of it.
+            baseRefName: z.string().optional().catch(undefined),
+            headRefName: z.string().optional().catch(undefined),
+            updatedAt: z.string().optional().catch(undefined),
+            autoMerge: z.boolean().optional().catch(undefined),
+            inMergeQueue: z.boolean().nullish().catch(null),
+            review: z.object({ state: z.string() }).nullish().catch(null),
           }),
         }),
         z.object({ outcome: z.literal("absent") }),

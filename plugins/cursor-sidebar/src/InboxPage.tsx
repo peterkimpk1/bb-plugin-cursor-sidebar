@@ -1,0 +1,346 @@
+/**
+ * The Inbox, full window: everything that waits on you, as a list you triage
+ * and an item page you act from. This file is the list and the page's frame;
+ * it takes its data and every side effect through `InboxHost`, so the same
+ * page renders in BB, in tests and in the demo.
+ */
+import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { Icon } from "@/components/ui/icon";
+import { cn } from "@/lib/utils";
+import { InboxItem } from "./InboxItem";
+import { agoLabel, itemLine, type Ask, type AskResolution, type InboxRoute, type MergeMethod, type Tone } from "./inbox-model";
+import type { Decisions } from "./useDecisions";
+import { WAITING_KINDS, WAITING_LABEL, waitingCounts, type WaitingItem, type WaitingKind } from "./waiting";
+
+/** Everything the page needs from BB. */
+export interface InboxHost {
+  go(route: InboxRoute, options?: { replace?: boolean }): void;
+  /** BB's full thread view. */
+  openThread(threadId: string): void;
+  openUrl(url: string): void;
+  /** The app route of a task in BB Tasks. */
+  taskHref(taskKey: string): string;
+  /** The run's conversation, read-only, filling the space it is given. */
+  Chat: ComponentType<{ threadId: string }>;
+  ProviderMark: ComponentType<{ providerId: string; className?: string }>;
+  projectName(projectId: string): string | null;
+  /** The run's pending interaction, as the page understands it; null when it has none. */
+  asks(threadId: string): Promise<Ask | null>;
+  resolveAsk(threadId: string, askId: string, resolution: AskResolution): Promise<void>;
+  sendMessage(threadId: string, text: string): Promise<void>;
+  /** Run a failed turn again. */
+  retryRun(threadId: string): Promise<void>;
+  markSeen(threadId: string): Promise<void>;
+  merge(environmentId: string, method: MergeMethod): Promise<void>;
+  notify(tone: "success" | "warning", title: string, description?: string): void;
+  now(): number;
+}
+
+export function InboxPage({
+  route,
+  items,
+  decisions,
+  threadsLoading,
+  host,
+}: {
+  route: InboxRoute;
+  items: readonly WaitingItem[];
+  decisions: Decisions;
+  /** BB's thread list has not arrived yet. */
+  threadsLoading: boolean;
+  host: InboxHost;
+}) {
+  const settling = threadsLoading || decisions.state.status === "loading";
+  if (route.page === "item") {
+    return <InboxItem id={route.id} items={items} decisions={decisions} settling={settling} host={host} />;
+  }
+  return <InboxList kind={route.kind} items={items} decisions={decisions} settling={settling} host={host} />;
+}
+
+const TONE_TEXT: Record<Tone, string> = {
+  neutral: "text-muted-foreground",
+  warning: "text-[color:var(--warning-text,var(--attention))]",
+  danger: "text-destructive",
+  good: "text-[color:var(--success)]",
+};
+
+const KIND_ICON: Record<WaitingKind, Parameters<typeof Icon>[0]["name"]> = {
+  reply: "MessageSquare",
+  fix: "AlertTriangle",
+  approve: "CircleCheck",
+  merge: "GitMerge",
+  decide: "ListTodo",
+};
+
+function InboxList({
+  kind,
+  items,
+  decisions,
+  settling,
+  host,
+}: {
+  kind: WaitingKind | null;
+  items: readonly WaitingItem[];
+  decisions: Decisions;
+  settling: boolean;
+  host: InboxHost;
+}) {
+  const { state, refresh } = decisions;
+  const [refreshing, setRefreshing] = useState(false);
+  // Opening the Inbox reads past the shared poll, so it starts current.
+  useEffect(() => {
+    void refresh(true);
+  }, [refresh]);
+
+  const counts = waitingCounts(items);
+  const shown = kind === null ? items : items.filter((item) => item.kind === kind);
+  const groups = WAITING_KINDS.filter((entry) => kind === null || entry === kind)
+    .map((entry) => ({ kind: entry, items: shown.filter((item) => item.kind === entry) }))
+    .filter((group) => group.items.length > 0);
+  const unreadProjects = state.status === "ready" ? state.projects.filter((project) => project.error !== null) : [];
+  const now = host.now();
+
+  // J and K (or the arrows) move through the rows; Enter opens the one in focus.
+  const list = useRef<HTMLDivElement>(null);
+  const moveFocus = (step: 1 | -1) => {
+    const rows = Array.from(list.current?.querySelectorAll<HTMLElement>("[data-inbox-row]") ?? []);
+    if (rows.length === 0) return;
+    const at = rows.findIndex((row) => row === document.activeElement);
+    const target = rows[at === -1 ? (step === 1 ? 0 : rows.length - 1) : Math.min(rows.length - 1, Math.max(0, at + step))];
+    target?.focus();
+  };
+  const keys = useRef(moveFocus);
+  keys.current = moveFocus;
+  useEffect(() => {
+    const onKey = (event: KeyboardEvent) => {
+      if (event.defaultPrevented || event.metaKey || event.ctrlKey || event.altKey) return;
+      const target = event.target;
+      if (target instanceof HTMLElement && (target.isContentEditable || target.closest("input, textarea, select, [role=dialog], [role=menu]") !== null)) return;
+      if (event.key === "j" || event.key === "ArrowDown") {
+        event.preventDefault();
+        keys.current(1);
+      } else if (event.key === "k" || event.key === "ArrowUp") {
+        event.preventDefault();
+        keys.current(-1);
+      }
+    };
+    window.addEventListener("keydown", onKey);
+    return () => window.removeEventListener("keydown", onKey);
+  }, []);
+
+  return (
+    <div className="flex h-full min-h-0 flex-col bg-background text-foreground" data-inbox-page="">
+      <header className="shrink-0 border-b border-border">
+        <div className="mx-auto w-full max-w-6xl px-6 pt-5 max-md:px-4">
+          <div className="flex items-center gap-3">
+            <h1 aria-live="polite" className="min-w-0 truncate text-xl font-semibold tracking-tight">
+              {counts.all === 0 ? (settling ? "Reading the Inbox…" : "Nothing waiting on you") : `${counts.all} waiting on you`}
+            </h1>
+            <p className="min-w-0 flex-1 truncate text-sm text-destructive">{counts.overdue > 0 ? `${counts.overdue} overdue` : ""}</p>
+            <button
+              type="button"
+              aria-label="Refresh the Inbox"
+              title="Refresh the Inbox"
+              disabled={refreshing}
+              onClick={() => {
+                setRefreshing(true);
+                void refresh(true).finally(() => setRefreshing(false));
+              }}
+              className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-md:size-11"
+            >
+              <Icon name="RotateCcw" aria-hidden="true" className={cn("size-4", refreshing && "animate-spin motion-reduce:animate-none")} />
+            </button>
+          </div>
+          <nav aria-label="Show one action" className="-mb-px flex gap-1 overflow-x-auto pt-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+            <FilterTab label="All" count={counts.all} current={kind === null} onPress={() => host.go({ page: "list", kind: null })} />
+            {WAITING_KINDS.map((entry) => (
+              <FilterTab
+                key={entry}
+                label={WAITING_LABEL[entry]}
+                count={counts[entry]}
+                current={kind === entry}
+                urgent={(entry === "decide" || entry === "approve") && hasOverdue(items, entry)}
+                onPress={() => host.go({ page: "list", kind: entry })}
+              />
+            ))}
+          </nav>
+        </div>
+      </header>
+
+      <div ref={list} className="min-h-0 flex-1 overflow-y-auto" data-inbox-list="">
+        <div className="mx-auto w-full max-w-6xl px-6 pb-10 max-md:px-2">
+          {state.status === "unavailable" ? <Notice>Decisions and approvals need the Opsdesk plugin. Runs and pull requests still show here.</Notice> : null}
+          {state.status === "ready" && state.refreshError !== null ? (
+            <Notice title={state.refreshError}>Couldn’t refresh decisions; showing the list from {clock(state.checkedAt)}. It retries on its own.</Notice>
+          ) : null}
+          {unreadProjects.map((project) => (
+            <Notice key={project.projectId} title={project.error ?? undefined}>
+              Couldn’t read {project.name}’s decisions just now. It retries on its own.
+            </Notice>
+          ))}
+
+          {shown.length === 0 ? (
+            <EmptyList kind={kind} settling={settling} onShowAll={() => host.go({ page: "list", kind: null })} />
+          ) : (
+            groups.map((group) => (
+              <section key={group.kind} aria-label={WAITING_LABEL[group.kind]} data-inbox-kind={group.kind} className="pt-5">
+                {kind === null ? (
+                  <h2 className="flex items-center gap-2 px-3 pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                    {WAITING_LABEL[group.kind]}
+                    <span className="tabular-nums opacity-70">{group.items.length}</span>
+                  </h2>
+                ) : null}
+                <ul className="flex flex-col">
+                  {group.items.map((item) => (
+                    <InboxRow key={item.id} item={item} now={now} host={host} />
+                  ))}
+                </ul>
+              </section>
+            ))
+          )}
+        </div>
+      </div>
+    </div>
+  );
+}
+
+function hasOverdue(items: readonly WaitingItem[], kind: "decide" | "approve"): boolean {
+  return items.some((item) => item.kind === kind && item.row.isOverdue && !item.row.hasDefaulted);
+}
+
+function clock(at: number): string {
+  return new Date(at).toLocaleTimeString([], { hour: "numeric", minute: "2-digit" });
+}
+
+function FilterTab({
+  label,
+  count,
+  current,
+  urgent = false,
+  onPress,
+}: {
+  label: string;
+  count: number;
+  current: boolean;
+  urgent?: boolean;
+  onPress: () => void;
+}) {
+  return (
+    <button
+      type="button"
+      aria-current={current ? "page" : undefined}
+      aria-label={`${label}: ${count}${urgent ? ", some overdue" : ""}`}
+      onClick={onPress}
+      className={cn(
+        "inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium transition-colors duration-150 ease-out motion-reduce:transition-none max-md:h-11",
+        "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        current ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
+        count === 0 && !current && "opacity-60",
+      )}
+    >
+      {label}
+      {count > 0 ? (
+        <span aria-hidden="true" className={cn("text-xs tabular-nums", urgent ? "text-destructive" : "text-muted-foreground")}>
+          {count}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
+function Notice({ children, title }: { children: ReactNode; title?: string | undefined }) {
+  return (
+    <p role="status" title={title} className="mt-4 rounded-lg border border-border bg-muted/50 px-3 py-2 text-sm text-muted-foreground">
+      {children}
+    </p>
+  );
+}
+
+function EmptyList({ kind, settling, onShowAll }: { kind: WaitingKind | null; settling: boolean; onShowAll: () => void }) {
+  if (settling) {
+    return (
+      <p role="status" className="px-3 pt-10 text-center text-sm text-muted-foreground">
+        Reading what waits on you…
+      </p>
+    );
+  }
+  return (
+    <div className="flex flex-col items-center px-4 pt-20 text-center" data-inbox-empty="">
+      <span className="mb-3 flex size-11 items-center justify-center rounded-full bg-muted text-muted-foreground">
+        <Icon name="CircleCheck" aria-hidden="true" className="size-5" />
+      </span>
+      <h2 className="text-base font-semibold">{kind === null ? "Nothing is waiting on you" : `Nothing to ${WAITING_LABEL[kind].toLowerCase()}`}</h2>
+      <p className="mt-1.5 max-w-md text-sm leading-6 text-muted-foreground">
+        Runs that ask you something, failed runs you haven’t opened, pull requests ready to merge, and tasks labelled decision or approval show up here.
+      </p>
+      {kind !== null ? (
+        <button
+          type="button"
+          onClick={onShowAll}
+          className="mt-4 inline-flex h-9 items-center rounded-full border border-border px-4 text-sm font-medium hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+        >
+          Show everything
+        </button>
+      ) : null}
+    </div>
+  );
+}
+
+/**
+ * One row: where it comes from, what it is, what it waits for, and how long.
+ * The whole row opens the item; nothing is answered from the list, so a
+ * decision is never made without its page in front of you.
+ */
+function InboxRow({ item, now, host }: { item: WaitingItem; now: number; host: InboxHost }) {
+  const line = itemLine(item);
+  const thread = "thread" in item ? item.thread : null;
+  const project = thread !== null ? host.projectName(thread.projectId) : "projectId" in item ? host.projectName(item.projectId) : null;
+  const urgent = line.noteTone === "danger";
+  return (
+    <li>
+      <button
+        type="button"
+        data-inbox-row={item.id}
+        onClick={() => host.go({ page: "item", id: item.id })}
+        className={cn(
+          "cs-inbox-row group grid w-full items-center gap-x-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors duration-150 ease-out hover:bg-state-hover motion-reduce:transition-none",
+          "focus-visible:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
+        )}
+      >
+        <span className="flex items-center gap-2.5 [grid-area:source]">
+          <span
+            aria-hidden="true"
+            className={cn(
+              "size-1.5 shrink-0 rounded-full",
+              urgent ? "bg-destructive" : line.noteTone === "warning" ? "bg-[var(--warning-text,var(--attention))]" : "bg-transparent",
+            )}
+          />
+          <span className="flex size-6 shrink-0 items-center justify-center rounded-md border border-border bg-card text-muted-foreground">
+            {thread !== null && item.kind !== "merge" ? (
+              <host.ProviderMark providerId={thread.providerId} className="size-3.5" />
+            ) : (
+              <Icon name={KIND_ICON[item.kind]} aria-hidden="true" className="size-3.5" />
+            )}
+          </span>
+          <span className="min-w-0 truncate font-medium">
+            {line.reference !== null ? (
+              <span className="font-mono text-[13px] tabular-nums" translate="no">
+                {line.reference}
+              </span>
+            ) : (
+              (project ?? "Run")
+            )}
+          </span>
+        </span>
+        <span className="flex min-w-0 items-baseline gap-2.5 [grid-area:what]">
+          <span className="max-w-[62%] shrink-0 truncate font-semibold max-md:max-w-full max-md:shrink">{line.title}</span>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground max-md:hidden">{line.preview}</span>
+        </span>
+        <span className={cn("truncate text-[13px] [grid-area:note]", TONE_TEXT[line.noteTone])}>{line.note ?? ""}</span>
+        <span className="text-right text-[13px] tabular-nums text-muted-foreground [grid-area:when]">
+          {line.since === null ? "" : agoLabel(line.since, now)}
+        </span>
+      </button>
+    </li>
+  );
+}

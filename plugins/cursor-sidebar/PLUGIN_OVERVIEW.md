@@ -80,6 +80,8 @@ await sdk.plugins.callRpc({
 - Pull Requests (`pull-requests`): `changeRequests` for the pull and merge request marks. Without it the sidebar asks GitHub PR Status (`bb--github-pr-status`) alone.
 - BB's git plugin (`bb--git`): `status`, for the row's git facts.
 - Workspaces (`workspaces`), when it runs: thread metadata, so a workspace's chats nest under its first chat.
+- Opsdesk (`opsdesk`), when it runs: the open decisions and approvals the Inbox lists, and the calls that answer them. Without it the Inbox lists runs and pull requests only.
+- GitHub PR Status (`bb--github-pr-status`): `pullRequests` for the pull requests that are ready to merge, and `merge` when you merge one from the Inbox.
 
 ### Storage
 
@@ -161,9 +163,32 @@ A swipe has to travel 72 px to commit. Dropping a lifted chat on the middle of a
 
 With the Workspaces plugin running, a workspace's chats nest under its first chat, and that row shows the workspace's name. Top-level chats that share a worktree count as one workspace.
 
+### Inbox
+
+The Inbox is a page in the main window (`/plugins/cursor-sidebar/inbox`). The Inbox button in the sidebar header opens it and shows how many items wait on you.
+
+The list groups items by what they need from you: **Reply** (a run asked something), **Fix** (a run failed while you were away, or your answer did not reach its run), **Approve**, **Merge** (a pull request GitHub PR Status reports as ready to merge, and that is not set to auto-merge or in a merge queue) and **Decide**. A row opens its item. No row acts on its own.
+
+The item page shows the ask, the run's conversation when there is one, and a dock at the bottom whose buttons follow the item.
+
+| Item | Main button | Other buttons |
+|---|---|---|
+| A run asks to run a command or change a file | Allow once | Deny, open the thread |
+| A run asks one question with up to four options | One button per option | Something else, open the thread |
+| A run finished with a question in prose | Reply | Open the thread |
+| A run failed | Retry the run | Reply, mark as seen, open the thread |
+| Your answer did not reach its run | Send it again | Let it go, open the task |
+| An approval | Approve | Decline, already answered, open the task |
+| A decision | Accept default, or Answer when it has none | Keep the default, already answered, open the task |
+| A pull request ready to merge | Merge, then confirm the merge method | Open the pull request, open the thread |
+
+Enter runs the main button. J and K, or the arrow keys, walk the queue. Esc returns to the list. After you act on an item, the page moves to the next one.
+
+`demo/build.mjs` builds `demo/dist/inbox-demo.html`, the same page in a stand-in window with made-up data, for design review outside BB.
+
 ### Navigation
 
-The plugin adds two sidebar navigation layouts, **Cursor** (`cursor-sidebar/cursor`) and **Compact** (`cursor-sidebar/compact`). BB uses the first one a plugin adds unless you have picked one, so the sidebar uses Cursor after install, and a note above the list says so until dismissed. Cursor lists the destinations as rows. Compact draws no rows. In both, Search and every other destination but New thread sit behind a **Plugins** button in the footer. On the desktop app, where BB draws its own controls in the title bar, the header row holds Find and the Inbox toggle on the rows' grid. In the browser it holds the Inbox toggle beside BB's back/forward, and Find sits above the list.
+The plugin adds two sidebar navigation layouts, **Cursor** (`cursor-sidebar/cursor`) and **Compact** (`cursor-sidebar/compact`). BB uses the first one a plugin adds unless you have picked one, so the sidebar uses Cursor after install, and a note above the list says so until dismissed. Cursor lists the destinations as rows. Compact draws no rows. In both, Search and every other destination but New thread sit behind a **Plugins** button in the footer. On the desktop app, where BB draws its own controls in the title bar, the header row holds Find and the Inbox button on the rows' grid. In the browser it holds the Inbox button beside BB's back/forward, and Find sits above the list.
 
 ### Requirements
 

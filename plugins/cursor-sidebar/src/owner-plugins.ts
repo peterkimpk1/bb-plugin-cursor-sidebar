@@ -19,3 +19,6 @@ export const BOTS_PLUGIN_ID = "bots-sidebar";
 
 /** BB Tasks, for Find's task results. */
 export const TASKS_PLUGIN_ID = "tasks";
+
+/** BB's GitHub PR Status, which merges a pull request the Inbox lists under Merge. */
+export const GITHUB_PR_STATUS_PLUGIN_ID = "bb--github-pr-status";

@@ -1,0 +1,253 @@
+import assert from "node:assert/strict";
+import { after, afterEach, test } from "node:test";
+import { JSDOM } from "jsdom";
+import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
+import type { Ask, AskResolution, InboxRoute } from "./inbox-model";
+import type { InboxHost } from "./InboxPage";
+import type { MergeReady } from "./merge-ready";
+import type { DecisionAnswer, DecisionRow } from "./server";
+import type { Decisions } from "./useDecisions";
+import type { WaitingItem } from "./waiting";
+
+const dom = new JSDOM("<!doctype html><html><body></body></html>", { url: "http://localhost/" });
+const globals: Record<string, unknown> = {
+  window: dom.window,
+  document: dom.window.document,
+  navigator: dom.window.navigator,
+  HTMLElement: dom.window.HTMLElement,
+  Element: dom.window.Element,
+  Node: dom.window.Node,
+  Event: dom.window.Event,
+  MouseEvent: dom.window.MouseEvent,
+  KeyboardEvent: dom.window.KeyboardEvent,
+  IS_REACT_ACT_ENVIRONMENT: true,
+};
+const previous = new Map<string, PropertyDescriptor | undefined>();
+for (const [name, value] of Object.entries(globals)) {
+  previous.set(name, Object.getOwnPropertyDescriptor(globalThis, name));
+  Object.defineProperty(globalThis, name, { value, configurable: true, writable: true });
+}
+process.env.RTL_SKIP_AUTO_CLEANUP = "true";
+// Loaded after the DOM globals: React decides how it listens for input when it first loads.
+const { installTestPluginRuntime } = await import("@get-bb/plugin-sdk/testing/app");
+installTestPluginRuntime();
+const { act, cleanup, fireEvent, render } = await import("@testing-library/react");
+const { InboxPage } = await import("./InboxPage");
+
+afterEach(() => {
+  cleanup();
+  dom.window.localStorage.clear();
+});
+after(() => {
+  for (const [name, descriptor] of previous) {
+    if (descriptor) Object.defineProperty(globalThis, name, descriptor);
+    else delete (globalThis as Record<string, unknown>)[name];
+  }
+  dom.window.close();
+});
+
+function thread(id: string, overrides: Partial<PluginSidebarThread> = {}): PluginSidebarThread {
+  return {
+    id, projectId: "proj", title: id, titleFallback: null, displayTitle: `Run ${id}`,
+    parentThreadId: null, lifecycleOwnerThreadId: null, parentNotifications: "auto",
+    sourceThreadId: null, sectionId: null, originKind: null, originPluginId: null,
+    providerId: "claude-code", status: "idle", runtimeStatus: "idle", queuedWork: "none",
+    hasPendingInteraction: false,
+    activity: { workflows: 0, backgroundAgents: 0, backgroundCommands: 0, planMode: 0 },
+    indicator: "none", indicatorLabel: null, isUnread: false, isPinned: false,
+    pinnedAt: null, pinSortKey: null, isArchived: false, archivedAt: null,
+    href: `/threads/${id}`, isHidden: false, environment: null, host: null,
+    createdAt: 0, updatedAt: 1, lastReadAt: null, latestAttentionAt: 0,
+    ...overrides,
+  };
+}
+
+function row(key: string, overrides: Partial<DecisionRow> = {}): DecisionRow {
+  return {
+    taskId: `id-${key}`, key, title: `Decide ${key}`, kind: "decision", summary: "Why it matters.",
+    defaultPick: "Ship it", dueDate: null, isOverdue: false, hasDefaulted: false, parentKey: null, parentTitle: null,
+    ...overrides,
+  };
+}
+
+const request: MergeReady = {
+  environmentId: "env-1", thread: thread("lead"), number: 42, title: "Add the Inbox page", url: "https://github.com/acme/app/pull/42",
+  baseRefName: "main", headRefName: "feat/inbox", checks: "12 of 12 checks passed", review: "Approved", updatedAt: 5,
+};
+
+const ITEMS: WaitingItem[] = [
+  { kind: "reply", id: "thread:asks", thread: thread("asks", { hasPendingInteraction: true }) },
+  { kind: "approve", id: "task:id-NM-1", projectId: "proj", row: row("NM-1", { kind: "approval", title: "Approve the rollout" }) },
+  { kind: "merge", id: "merge:env-1", thread: request.thread, request },
+  { kind: "decide", id: "task:id-NM-2", projectId: "proj", row: row("NM-2") },
+];
+
+interface Calls {
+  went: InboxRoute[];
+  answered: { taskId: string; answer: DecisionAnswer }[];
+  resolved: { threadId: string; askId: string; resolution: AskResolution }[];
+  merged: { environmentId: string; method: string }[];
+  told: string[];
+}
+
+function harness(ask: Ask | null = null) {
+  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], told: [] };
+  const decisions: Decisions = {
+    state: { status: "ready", projects: [], checkedAt: 0, refreshError: null },
+    count: 0,
+    overdue: 0,
+    refresh: async () => {},
+    answer: async (_projectId, taskId, answer) => {
+      calls.answered.push({ taskId, answer });
+      return { outcome: "delivered", threadId: "thr_a", detail: null };
+    },
+    closeAnsweredElsewhere: async () => {},
+    retryDelivery: async () => null,
+    acknowledgeDelivery: async () => {},
+  };
+  const host: InboxHost = {
+    go: (route) => calls.went.push(route),
+    openThread: () => {},
+    openUrl: () => {},
+    taskHref: (key) => `/tasks/${key}`,
+    Chat: ({ threadId }) => <div data-chat={threadId} />,
+    ProviderMark: () => null,
+    projectName: () => "npi-manager",
+    asks: async () => ask,
+    resolveAsk: async (threadId, askId, resolution) => {
+      calls.resolved.push({ threadId, askId, resolution });
+    },
+    sendMessage: async () => {},
+    retryRun: async () => {},
+    markSeen: async () => {},
+    merge: async (environmentId, method) => {
+      calls.merged.push({ environmentId, method });
+    },
+    notify: (_tone, title) => calls.told.push(title),
+    now: () => 60_000,
+  };
+  return { calls, decisions, host };
+}
+
+function open(route: InboxRoute, ask: Ask | null = null, items: readonly WaitingItem[] = ITEMS) {
+  const kit = harness(ask);
+  const view = render(<InboxPage route={route} items={items} decisions={kit.decisions} threadsLoading={false} host={kit.host} />);
+  return { ...kit, ...view };
+}
+
+const dockAction = (container: HTMLElement, id: string) => container.querySelector<HTMLElement>(`[data-dock-action="${id}"]`);
+const settle = () => act(async () => {});
+
+test("the list groups what waits by the action it needs, and a row opens its item", async () => {
+  const { container, calls } = open({ page: "list", kind: null });
+  await settle();
+  assert.deepEqual(
+    Array.from(container.querySelectorAll("[data-inbox-kind]")).map((section) => section.getAttribute("data-inbox-kind")),
+    ["reply", "approve", "merge", "decide"],
+  );
+  assert.match(container.textContent ?? "", /4 waiting on you/);
+  // Nothing is answered from the list: a row holds no action of its own.
+  assert.equal(container.querySelector("[data-dock-action]"), null);
+  act(() => container.querySelector<HTMLElement>('[data-inbox-row="merge:env-1"]')!.click());
+  assert.deepEqual(calls.went, [{ page: "item", id: "merge:env-1" }]);
+});
+
+test("a filter shows one action, and an empty one offers everything again", async () => {
+  const { container, calls } = open({ page: "list", kind: "fix" });
+  await settle();
+  assert.match(container.querySelector("[data-inbox-empty]")?.textContent ?? "", /Nothing to fix/);
+  const everything = Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Show everything");
+  act(() => everything!.click());
+  assert.deepEqual(calls.went, [{ page: "list", kind: null }]);
+});
+
+test("approving from the dock records the answer and moves on to the next item", async () => {
+  const { container, calls } = open({ page: "item", id: "task:id-NM-1" });
+  await settle();
+  assert.equal(container.querySelector("[data-dock-primary]")?.textContent?.includes("Approve"), true);
+  await act(async () => dockAction(container, "approve")!.click());
+  assert.deepEqual(calls.answered, [{ taskId: "id-NM-1", answer: { kind: "approve", note: "" } }]);
+  assert.deepEqual(calls.told, ["NM-1 approved"]);
+  assert.deepEqual(calls.went, [{ page: "item", id: "merge:env-1" }]);
+});
+
+test("declining opens a note in the dock; the note goes with the answer", async () => {
+  const { container, calls } = open({ page: "item", id: "task:id-NM-1" });
+  await settle();
+  act(() => dockAction(container, "decline")!.click());
+  assert.deepEqual(calls.answered, []);
+  const form = container.querySelector<HTMLFormElement>('[data-dock-form="decline"]')!;
+  const field = form.querySelector("textarea")!;
+  act(() => {
+    fireEvent.change(field, { target: { value: "Not before the count" } });
+  });
+  await act(async () => {
+    fireEvent.submit(form);
+  });
+  assert.deepEqual(calls.answered, [{ taskId: "id-NM-1", answer: { kind: "decline", note: "Not before the count" } }]);
+});
+
+test("a merge is not sent until its confirm step is submitted", async () => {
+  const { container, calls } = open({ page: "item", id: "merge:env-1" });
+  await settle();
+  act(() => dockAction(container, "merge")!.click());
+  assert.deepEqual(calls.merged, []);
+  const form = container.querySelector<HTMLFormElement>('[data-dock-form="merge"]')!;
+  assert.match(form.textContent ?? "", /Merge #42 into main/);
+  assert.match(form.textContent ?? "", /cannot be undone/);
+  await act(async () => {
+    fireEvent.submit(form);
+  });
+  assert.deepEqual(calls.merged, [{ environmentId: "env-1", method: "squash" }]);
+  assert.deepEqual(calls.told, ["Merged #42"]);
+});
+
+test("a run's approval shows what it asks, and Allow once answers it", async () => {
+  const ask: Ask = { kind: "approval", id: "int-1", subject: "Run a command", detail: "npm publish", reason: null, answerable: true };
+  const { container, calls } = open({ page: "item", id: "thread:asks" }, ask);
+  await settle();
+  assert.match(container.textContent ?? "", /npm publish/);
+  assert.ok(container.querySelector('[data-chat="asks"]'));
+  await act(async () => dockAction(container, "allow")!.click());
+  assert.deepEqual(calls.resolved, [{ threadId: "asks", askId: "int-1", resolution: { decision: "allow_once", grantedPermissions: null } }]);
+});
+
+test("a question's options answer it from the dock", async () => {
+  const ask: Ask = {
+    kind: "question", id: "int-2",
+    questions: [{ id: "q1", prompt: "Which queue?", allowFreeText: false, multiSelect: false, options: [{ label: "pg-boss", value: "pg", description: null }, { label: "BullMQ", value: "bull", description: null }] }],
+  };
+  const { container, calls } = open({ page: "item", id: "thread:asks" }, ask);
+  await settle();
+  assert.equal(container.querySelector("[data-dock-primary]"), null);
+  const pick = Array.from(container.querySelectorAll<HTMLElement>('[data-dock-action="pick"]')).find((button) => button.textContent === "BullMQ")!;
+  await act(async () => pick.click());
+  assert.deepEqual(calls.resolved, [{ threadId: "asks", askId: "int-2", resolution: { kind: "user_answer", answers: { q1: { selected: ["bull"] } } } }]);
+});
+
+test("Enter takes the dock's main action only once the page has settled, and J walks the queue", async () => {
+  const { calls } = open({ page: "item", id: "task:id-NM-2" });
+  await settle();
+  // The press that opened the page cannot also answer it.
+  await act(async () => {
+    fireEvent.keyDown(dom.window.document.body, { key: "Enter" });
+  });
+  assert.deepEqual(calls.answered, []);
+  act(() => {
+    fireEvent.keyDown(dom.window.document.body, { key: "k" });
+  });
+  assert.deepEqual(calls.went, [{ page: "item", id: "merge:env-1" }]);
+  act(() => {
+    fireEvent.keyDown(dom.window.document.body, { key: "Escape" });
+  });
+  assert.deepEqual(calls.went.at(-1), { page: "list", kind: null });
+});
+
+test("an item that left the Inbox says it is handled and offers the next one", async () => {
+  const { container, calls } = open({ page: "item", id: "task:gone" });
+  await settle();
+  assert.match(container.textContent ?? "", /This one is handled/);
+  const next = Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Next in the Inbox");
+  act(() => next!.click());
+  assert.deepEqual(calls.went, [{ page: "item", id: "thread:asks" }]);
+});
