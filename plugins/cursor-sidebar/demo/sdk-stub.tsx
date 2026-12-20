@@ -3,6 +3,7 @@
 import {
   Alert02Icon,
   ArrowDown01Icon,
+  ArrowLeft01Icon,
   ArrowUp01Icon,
   BotIcon,
   BubbleChatAddIcon,
@@ -27,6 +28,7 @@ const HOST_ONLY: Record<string, unknown> = {
   Bot: BotIcon,
   Check: Tick02Icon,
   ChevronDown: ArrowDown01Icon,
+  ChevronLeft: ArrowLeft01Icon,
   ChevronUp: ArrowUp01Icon,
   CircleCheck: CheckmarkCircle02Icon,
   Folder: FolderIcon,

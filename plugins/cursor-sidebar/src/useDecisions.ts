@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useRealtimeConnectionState, useRpc } from "@get-bb/plugin-sdk/app";
 import type { DecisionAnswer, DecisionDelivery, DecisionProject, UndeliveredAnswer, cursorSidebarRpcContract } from "./server";
 import { isSettledDelivery } from "./decision-delivery";
@@ -54,68 +54,131 @@ function toUndelivered(row: { taskId: string; key: string; title: string }, deli
   return { taskId: row.taskId, key: row.key, title: row.title, answer: "", outcome, threadId: delivery.threadId, detail: delivery.detail };
 }
 
+type Rpc = ReturnType<typeof useRpc<typeof cursorSidebarRpcContract>>;
+
+// One queue for every place that shows it. The page, the navigation badge and
+// the sidebar's count each call `useDecisions`; were each to keep its own copy,
+// an answer given on the page would leave the other counts stale until their
+// next poll.
+let shared: DecisionsState = { status: "loading" };
+const listeners = new Set<() => void>();
+/** Bumped by every read and every local change, so an older read cannot overwrite a newer queue. */
+let generation = 0;
+/** The read in flight, so callers that ask at the same moment share it. */
+let reading: { fresh: boolean; done: Promise<void> } | null = null;
+let lastWake = 0;
+
+function setShared(next: DecisionsState | ((current: DecisionsState) => DecisionsState)) {
+  const value = typeof next === "function" ? next(shared) : next;
+  if (value === shared) return;
+  shared = value;
+  for (const notify of listeners) notify();
+}
+const subscribe = (listener: () => void) => {
+  listeners.add(listener);
+  return () => listeners.delete(listener);
+};
+const snapshot = () => shared;
+
+function read(rpc: Rpc, fresh: boolean): Promise<void> {
+  // A plain read joins any read in flight; a fresh one only joins a fresh one.
+  if (reading !== null && (reading.fresh || !fresh)) return reading.done;
+  const mine = ++generation;
+  // Registered before it starts, so a read that fails at once still clears itself.
+  const entry = { fresh, done: Promise.resolve() };
+  reading = entry;
+  entry.done = (async () => {
+    try {
+      const result = await rpc.call("decisions", { fresh });
+      if (mine !== generation) return;
+      if (!result.available) {
+        setShared({ status: "unavailable", reason: result.reason });
+        return;
+      }
+      // A project that failed this read keeps the cards it had, so a busy
+      // Tasks store does not empty the list or the count between polls.
+      setShared((current) => {
+        const previous = new Map(current.status === "ready" ? current.projects.map((project) => [project.projectId, project]) : []);
+        const projects = result.projects.map((project) =>
+          project.error === null
+            ? project
+            : {
+                ...project,
+                rows: previous.get(project.projectId)?.rows ?? [],
+                undelivered: previous.get(project.projectId)?.undelivered ?? [],
+              },
+        );
+        return { status: "ready", projects, checkedAt: Date.now(), refreshError: null };
+      });
+    } catch (cause) {
+      if (mine !== generation) return;
+      const reason = cause instanceof Error ? cause.message : String(cause);
+      // Keep the last good queue on screen, and say it is from the last good read.
+      setShared((current) => (current.status === "ready" ? { ...current, refreshError: reason } : { status: "unavailable", reason }));
+    } finally {
+      if (reading === entry) reading = null;
+    }
+  })();
+  return entry.done;
+}
+
+/** Applies a change to one project's cards until the next read confirms it. */
+function patchProject(projectId: string, patch: (project: DecisionProject) => DecisionProject) {
+  // The read in flight began before this change, so it is dropped and the next read starts anew.
+  generation++;
+  reading = null;
+  setShared((current) =>
+    current.status !== "ready"
+      ? current
+      : { ...current, projects: current.projects.map((project) => (project.projectId === projectId ? patch(project) : project)) },
+  );
+}
+
+// One poll for all of them: every 30 seconds while a list is on screen, otherwise every two minutes.
+const mounted = new Set<{ watching: boolean; rpc: Rpc }>();
+let pollTimer: number | null = null;
+let pollEvery = 0;
+function retime() {
+  const every = mounted.size === 0 ? 0 : [...mounted].some((entry) => entry.watching) ? WATCHING_POLL_MS : IDLE_POLL_MS;
+  if (every === pollEvery) return;
+  if (pollTimer !== null) window.clearInterval(pollTimer);
+  pollEvery = every;
+  pollTimer =
+    every === 0
+      ? null
+      : window.setInterval(() => {
+          const [first] = mounted;
+          if (first !== undefined && document.visibilityState === "visible") void read(first.rpc, false);
+        }, every);
+}
+
 /** `watching` is true while the list is on screen. */
 export function useDecisions(watching: boolean): Decisions {
   const rpc = useRpc<typeof cursorSidebarRpcContract>();
   const connection = useRealtimeConnectionState();
-  const [state, setState] = useState<DecisionsState>({ status: "loading" });
-  const generation = useRef(0);
+  const state = useSyncExternalStore(subscribe, snapshot, snapshot);
 
-  const refresh = useCallback(
-    async (fresh = false) => {
-      const mine = ++generation.current;
-      try {
-        const result = await rpc.call("decisions", { fresh });
-        if (mine !== generation.current) return;
-        if (!result.available) {
-          setState({ status: "unavailable", reason: result.reason });
-          return;
-        }
-        // A project that failed this read keeps the cards it had, so a busy
-        // Tasks store does not empty the list or the count between polls.
-        setState((current) => {
-          const previous = new Map(current.status === "ready" ? current.projects.map((project) => [project.projectId, project]) : []);
-          const projects = result.projects.map((project) =>
-            project.error === null
-              ? project
-              : {
-                  ...project,
-                  rows: previous.get(project.projectId)?.rows ?? [],
-                  undelivered: previous.get(project.projectId)?.undelivered ?? [],
-                },
-          );
-          return { status: "ready", projects, checkedAt: Date.now(), refreshError: null };
-        });
-      } catch (cause) {
-        if (mine !== generation.current) return;
-        const reason = cause instanceof Error ? cause.message : String(cause);
-        // Keep the last good queue on screen, and say it is from the last good read.
-        setState((current) => (current.status === "ready" ? { ...current, refreshError: reason } : { status: "unavailable", reason }));
-      }
-    },
-    [rpc],
-  );
+  const refresh = useCallback((fresh = false) => read(rpc, fresh), [rpc]);
 
   useEffect(() => {
     void refresh();
   }, [refresh]);
 
   useEffect(() => {
-    const timer = window.setInterval(
-      () => {
-        if (document.visibilityState === "visible") void refresh();
-      },
-      watching ? WATCHING_POLL_MS : IDLE_POLL_MS,
-    );
-    return () => window.clearInterval(timer);
-  }, [refresh, watching]);
+    const entry = { watching, rpc };
+    mounted.add(entry);
+    retime();
+    return () => {
+      mounted.delete(entry);
+      retime();
+    };
+  }, [rpc, watching]);
 
   // Coming back to the window is when a stale card misleads, so it reads fresh.
-  const lastWake = useRef(0);
   useEffect(() => {
     const wake = () => {
-      if (document.visibilityState !== "visible" || Date.now() - lastWake.current < WAKE_GAP_MS) return;
-      lastWake.current = Date.now();
+      if (document.visibilityState !== "visible" || Date.now() - lastWake < WAKE_GAP_MS) return;
+      lastWake = Date.now();
       void refresh(true);
     };
     window.addEventListener("focus", wake);
@@ -133,16 +196,6 @@ export function useDecisions(watching: boolean): Decisions {
     lastConnection.current = connection;
     if (was === "reconnecting" && connection === "connected") void refresh(true);
   }, [connection, refresh]);
-
-  /** Applies a change to one project's cards until the next read confirms it. */
-  const patchProject = useCallback((projectId: string, patch: (project: DecisionProject) => DecisionProject) => {
-    generation.current++;
-    setState((current) =>
-      current.status !== "ready"
-        ? current
-        : { ...current, projects: current.projects.map((project) => (project.projectId === projectId ? patch(project) : project)) },
-    );
-  }, []);
 
   const answer = useCallback(
     async (projectId: string, taskId: string, decision: DecisionAnswer) => {
@@ -166,7 +219,7 @@ export function useDecisions(watching: boolean): Decisions {
       void refresh(true);
       return delivery;
     },
-    [patchProject, refresh, rpc],
+    [refresh, rpc],
   );
 
   /** Close a card already answered elsewhere. Nothing is sent, so it just leaves the list. */
@@ -180,7 +233,7 @@ export function useDecisions(watching: boolean): Decisions {
       patchProject(projectId, (project) => ({ ...project, rows: project.rows.filter((row) => row.taskId !== taskId) }));
       void refresh(true);
     },
-    [patchProject, refresh, rpc],
+    [refresh, rpc],
   );
 
   const retryDelivery = useCallback(
@@ -197,7 +250,7 @@ export function useDecisions(watching: boolean): Decisions {
       void refresh(true);
       return delivery;
     },
-    [patchProject, refresh, rpc],
+    [refresh, rpc],
   );
 
   const acknowledgeDelivery = useCallback(
@@ -207,7 +260,7 @@ export function useDecisions(watching: boolean): Decisions {
       patchProject(projectId, (project) => ({ ...project, undelivered: project.undelivered.filter((u) => u.taskId !== taskId) }));
       void refresh(true);
     },
-    [patchProject, refresh, rpc],
+    [refresh, rpc],
   );
 
   const rows = useMemo(() => (state.status === "ready" ? state.projects.flatMap((project) => project.rows) : []), [state]);

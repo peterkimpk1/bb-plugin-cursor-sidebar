@@ -17,9 +17,10 @@ import {
   type PluginNavPanelProps,
   type PluginSidebarThread,
 } from "@get-bb/plugin-sdk/app";
+import { useMediaQuery } from "@/components/ui/hooks/use-media-query";
 import { useFindChromeMount } from "./find-chrome";
 import { visibleInboxThreads } from "./inbox";
-import { firstAsk, inboxRoutePath, itemLine, parseInboxRoute } from "./inbox-model";
+import { firstAsk, INBOX_NARROW_QUERY, inboxRoutePath, itemLine, parseInboxRoute } from "./inbox-model";
 import { INBOX_PANEL } from "./inbox-open";
 import { InboxPage, type InboxHost } from "./InboxPage";
 import { useMergeReady } from "./merge-ready";
@@ -157,7 +158,9 @@ export function useInboxPageTitle({ subPath }: PluginNavPanelProps): Experimenta
   const pluginId = usePluginId();
   const open = useSyncExternalStore(subscribeOpenItem, readOpenItem, readOpenItem);
   const route = parseInboxRoute(subPath);
-  if (route.page !== "item") return null;
+  // A phone's title bar has no room for crumbs; the item page draws its own way back.
+  const narrow = useMediaQuery(INBOX_NARROW_QUERY);
+  if (route.page !== "item" || narrow) return null;
   if (open === null) return { breadcrumbs: [{ label: "Item" }], windowTitle: "Inbox" };
   return {
     breadcrumbs: [

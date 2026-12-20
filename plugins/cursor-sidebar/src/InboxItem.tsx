@@ -5,6 +5,7 @@
  */
 import { useCallback, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
+import { useMediaQuery } from "@/components/ui/hooks/use-media-query";
 import { cn } from "@/lib/utils";
 import { isSettledDelivery } from "./decision-delivery";
 import { InboxDock, type DockPress } from "./InboxDock";
@@ -13,6 +14,7 @@ import {
   dockFor,
   dockQuestion,
   dueNote,
+  INBOX_NARROW_QUERY,
   itemLine,
   neighbourOf,
   UNDELIVERED_REASON,
@@ -59,6 +61,7 @@ export function InboxItem({
   const item = items.find((candidate) => candidate.id === id);
   const { previous, next } = neighbourOf(items, id);
   const position = items.findIndex((candidate) => candidate.id === id);
+  const narrow = useMediaQuery(INBOX_NARROW_QUERY);
 
   const goTo = useCallback((target: WaitingItem | null) => host.go(target === null ? { page: "list", kind: null } : { page: "item", id: target.id }), [host]);
 
@@ -283,22 +286,32 @@ export function InboxItem({
         ? "Couldn’t read what it asked. Open the thread to answer."
         : null;
 
+  const stepper = (
+    <QueueStepper
+      position={position}
+      total={items.length}
+      onPrevious={previous === null ? null : () => goTo(previous)}
+      onNext={next === null ? null : () => goTo(next)}
+    />
+  );
+
   return (
     <div className="flex h-full min-h-0 flex-col bg-background text-foreground" data-inbox-item={item.kind}>
+      {narrow ? (
+        <div className="flex h-12 shrink-0 items-center justify-between border-b border-border px-1" data-inbox-phone-bar="">
+          <BackToList count={items.length} onPress={() => goTo(null)} />
+          {stepper}
+        </div>
+      ) : null}
       <div className={cn("min-h-0", hasChat ? "flex flex-1 flex-col" : "flex-1 overflow-y-auto")}>
-        <div className={cn("shrink-0", hasChat && "max-h-[46%] overflow-y-auto border-b border-border")}>
+        <div className={cn("shrink-0", hasChat && "max-h-[46%] overflow-y-auto border-b border-border max-md:max-h-[60%]")}>
           <div className="mx-auto w-full max-w-4xl px-6 pb-5 pt-6 max-md:px-4">
             <div className="flex items-start gap-3">
               <div className="min-w-0 flex-1">
                 <p className="pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{KIND_LEAD[item.kind]}</p>
                 <h1 className="text-balance text-2xl font-semibold leading-8 tracking-tight">{line.title}</h1>
               </div>
-              <QueueStepper
-                position={position}
-                total={items.length}
-                onPrevious={previous === null ? null : () => goTo(previous)}
-                onNext={next === null ? null : () => goTo(next)}
-              />
+              {narrow ? null : <div className="pt-4">{stepper}</div>}
             </div>
             <ItemChips item={item} host={host} />
             <ItemContext item={item} askState={askState} host={host} />
@@ -346,6 +359,26 @@ const GHOST_BUTTON =
 const STEP_BUTTON =
   "inline-flex size-8 items-center justify-center rounded-full text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:pointer-events-none disabled:opacity-40 max-md:size-11";
 
+/** On a phone the sidebar is a drawer and the title bar has no breadcrumb, so the page carries its own way back. */
+function BackToList({ count, onPress }: { count: number; onPress: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onPress}
+      aria-label={`Back to the Inbox, ${count} waiting`}
+      className="inline-flex h-11 items-center gap-1 rounded-full pl-1.5 pr-3 text-sm font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
+    >
+      <Icon name="ChevronLeft" aria-hidden="true" className="size-5 text-muted-foreground" />
+      Inbox
+      {count > 0 ? (
+        <span aria-hidden="true" className="text-xs tabular-nums text-muted-foreground">
+          {count}
+        </span>
+      ) : null}
+    </button>
+  );
+}
+
 function QueueStepper({
   position,
   total,
@@ -358,7 +391,7 @@ function QueueStepper({
   onNext: (() => void) | null;
 }) {
   return (
-    <div className="flex shrink-0 items-center gap-0.5 pt-4" data-inbox-stepper="">
+    <div className="flex shrink-0 items-center gap-0.5" data-inbox-stepper="">
       <span className="pr-1.5 text-xs tabular-nums text-muted-foreground" aria-label={`Item ${position + 1} of ${total}`}>
         {position + 1} of {total}
       </span>
