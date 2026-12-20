@@ -31,7 +31,11 @@ const PILL_BUTTON = cn(
   "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-50 max-md:h-11",
   FOCUS,
 );
-const PRIMARY = cn(PILL_BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90");
+const PRIMARY = cn(PILL_BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90 max-md:min-w-0 max-md:flex-1 max-md:justify-center");
+/** On a phone, three or more choices stack one per row, each as wide as the dock. */
+const STACKED = "max-md:min-w-0 max-md:basis-full max-md:shrink max-md:justify-start";
+/** The choice that opens a form ("Something else…") shares the last row with the icon buttons. */
+const STACKED_LAST = "max-md:min-w-0 max-md:flex-1 max-md:justify-start";
 const SECONDARY = cn(PILL_BUTTON, "text-foreground hover:bg-state-hover");
 const DANGER = cn(PILL_BUTTON, "text-destructive hover:bg-destructive/10");
 const ICON_BUTTON = cn(
@@ -67,8 +71,13 @@ export function InboxDock({
     else onPress(action, { note: "", method: "squash" });
   };
 
+  const stacked = spec.primary === null && spec.secondary.length >= 3;
+
   return (
-    <div className="cs-inbox-dock pointer-events-none flex shrink-0 flex-col items-center gap-1.5 px-4 pb-4 pt-3" data-inbox-dock="">
+    <div
+      className="cs-inbox-dock pointer-events-none flex shrink-0 flex-col items-center gap-1.5 px-4 pb-4 pt-3 max-md:px-2 max-md:pb-[max(0.5rem,env(safe-area-inset-bottom))] max-md:pt-2"
+      data-inbox-dock=""
+    >
       {error !== null ? (
         <p role="alert" className="pointer-events-auto max-w-xl rounded-lg border border-destructive/40 bg-background px-3 py-1.5 text-center text-xs text-destructive shadow-sm">
           {error}
@@ -86,7 +95,11 @@ export function InboxDock({
         <div
           role="toolbar"
           aria-label="What you can do with this"
-          className="cs-inbox-dock-pill pointer-events-auto inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[26px] border border-border bg-popover p-1.5 text-popover-foreground shadow-lg"
+          data-dock-stacked={stacked ? "" : undefined}
+          className={cn(
+            "cs-inbox-dock-pill pointer-events-auto inline-flex max-w-full flex-wrap items-center justify-center gap-1 rounded-[26px] border border-border bg-popover p-1.5 text-popover-foreground shadow-lg max-md:flex max-md:w-full",
+            stacked && "max-md:justify-end max-md:gap-0.5",
+          )}
         >
           {spec.primary !== null ? (
             <DockButton action={spec.primary} className={PRIMARY} busy={busy} hrefOf={hrefOf} onPress={press} primary />
@@ -95,14 +108,14 @@ export function InboxDock({
             <DockButton
               key={`${action.id}:${action.value ?? ""}`}
               action={action}
-              className={action.tone === "danger" ? DANGER : SECONDARY}
+              className={cn(action.tone === "danger" ? DANGER : SECONDARY, stacked && (action.form === undefined ? STACKED : STACKED_LAST))}
               busy={busy}
               hrefOf={hrefOf}
               onPress={press}
             />
           ))}
           {spec.quiet.length > 0 && (spec.primary !== null || spec.secondary.length > 0) ? (
-            <span aria-hidden="true" className="mx-1 h-5 w-px shrink-0 bg-border" />
+            <span aria-hidden="true" className={cn("mx-1 h-5 w-px shrink-0 bg-border", stacked && "max-md:hidden")} />
           ) : null}
           {spec.quiet.map((action) => (
             <DockButton key={action.id} action={action} className={ICON_BUTTON} busy={busy} hrefOf={hrefOf} onPress={press} iconOnly />

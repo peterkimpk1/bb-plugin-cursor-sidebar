@@ -164,6 +164,9 @@ export function dockQuestion(ask: Ask | null): AskQuestion | null {
 
 // The dock ---------------------------------------------------------------------
 
+/** Phone width: the sidebar is a drawer and BB's title bar has no room for a breadcrumb. */
+export const INBOX_NARROW_QUERY = "(max-width: 767px)";
+
 export const MERGE_METHODS = ["squash", "merge", "rebase"] as const;
 export type MergeMethod = (typeof MERGE_METHODS)[number];
 export const MERGE_METHOD_LABEL: Record<MergeMethod, string> = {

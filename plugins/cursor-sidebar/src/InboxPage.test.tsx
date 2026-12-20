@@ -251,3 +251,28 @@ test("an item that left the Inbox says it is handled and offers the next one", a
   act(() => next!.click());
   assert.deepEqual(calls.went, [{ page: "item", id: "thread:asks" }]);
 });
+
+test("on a phone the item page carries its own way back and one queue stepper", async () => {
+  // jsdom has no matchMedia; a phone answers yes to the narrow query.
+  const narrow = { matches: true, addEventListener: () => {}, removeEventListener: () => {} };
+  Object.defineProperty(dom.window, "matchMedia", { value: () => narrow, configurable: true });
+  try {
+    const { container, calls } = open({ page: "item", id: "task:id-NM-1" });
+    await settle();
+    assert.equal(container.querySelectorAll("[data-inbox-stepper]").length, 1);
+    const back = container.querySelector<HTMLElement>("[data-inbox-phone-bar] button");
+    assert.match(back?.getAttribute("aria-label") ?? "", /^Back to the Inbox, 4 waiting$/);
+    act(() => back!.click());
+    assert.deepEqual(calls.went, [{ page: "list", kind: null }]);
+    cleanup();
+  } finally {
+    delete (dom.window as unknown as Record<string, unknown>).matchMedia;
+  }
+});
+
+test("at desktop width the item page has no phone bar", async () => {
+  const { container } = open({ page: "item", id: "task:id-NM-1" });
+  await settle();
+  assert.equal(container.querySelector("[data-inbox-phone-bar]"), null);
+  assert.equal(container.querySelectorAll("[data-inbox-stepper]").length, 1);
+});

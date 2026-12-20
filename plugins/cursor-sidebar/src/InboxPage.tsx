@@ -4,7 +4,7 @@
  * it takes its data and every side effect through `InboxHost`, so the same
  * page renders in BB, in tests and in the demo.
  */
-import { useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { InboxItem } from "./InboxItem";
@@ -151,7 +151,10 @@ function InboxList({
               <Icon name="RotateCcw" aria-hidden="true" className={cn("size-4", refreshing && "animate-spin motion-reduce:animate-none")} />
             </button>
           </div>
-          <nav aria-label="Show one action" className="-mb-px flex gap-1 overflow-x-auto pt-3 [scrollbar-width:none] [&::-webkit-scrollbar]:hidden">
+          <nav
+            aria-label="Show one action"
+            className="cs-inbox-tabs -mb-px flex gap-1 overflow-x-auto pt-3 [scrollbar-width:none] max-md:gap-0 max-md:pr-8 [&::-webkit-scrollbar]:hidden"
+          >
             <FilterTab label="All" count={counts.all} current={kind === null} onPress={() => host.go({ page: "list", kind: null })} />
             {WAITING_KINDS.map((entry) => (
               <FilterTab
@@ -225,9 +228,12 @@ function FilterTab({
   urgent?: boolean;
   onPress: () => void;
 }) {
+  // The strip scrolls sideways on a phone; the tab you are on stays in view.
+  const intoView = useCallback((node: HTMLButtonElement | null) => node?.scrollIntoView?.({ block: "nearest", inline: "nearest" }), []);
   return (
     <button
       type="button"
+      ref={current ? intoView : undefined}
       aria-current={current ? "page" : undefined}
       aria-label={`${label}: ${count}${urgent ? ", some overdue" : ""}`}
       onClick={onPress}
@@ -235,7 +241,8 @@ function FilterTab({
         "inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium transition-colors duration-150 ease-out motion-reduce:transition-none max-md:h-11",
         "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         current ? "border-foreground text-foreground" : "border-transparent text-muted-foreground hover:text-foreground",
-        count === 0 && !current && "opacity-60",
+        // On a phone the strip has no room for tabs with nothing in them.
+        count === 0 && !current && "opacity-60 max-md:hidden",
       )}
     >
       {label}
@@ -303,7 +310,7 @@ function InboxRow({ item, now, host }: { item: WaitingItem; now: number; host: I
         data-inbox-row={item.id}
         onClick={() => host.go({ page: "item", id: item.id })}
         className={cn(
-          "cs-inbox-row group grid w-full items-center gap-x-3 rounded-lg px-3 py-2.5 text-left text-sm transition-colors duration-150 ease-out hover:bg-state-hover motion-reduce:transition-none",
+          "cs-inbox-row group grid w-full items-center gap-x-3 rounded-lg px-3 py-2.5 text-left text-sm max-md:py-3 transition-colors duration-150 ease-out hover:bg-state-hover motion-reduce:transition-none",
           "focus-visible:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring",
         )}
       >
@@ -332,9 +339,9 @@ function InboxRow({ item, now, host }: { item: WaitingItem; now: number; host: I
             )}
           </span>
         </span>
-        <span className="flex min-w-0 items-baseline gap-2.5 [grid-area:what]">
-          <span className="max-w-[62%] shrink-0 truncate font-semibold max-md:max-w-full max-md:shrink">{line.title}</span>
-          <span className="min-w-0 flex-1 truncate text-muted-foreground max-md:hidden">{line.preview}</span>
+        <span className="flex min-w-0 items-baseline gap-2.5 [grid-area:what] max-md:flex-col max-md:items-stretch max-md:gap-0.5">
+          <span className="max-w-[62%] shrink-0 truncate font-semibold max-md:line-clamp-2 max-md:max-w-full max-md:shrink max-md:whitespace-normal">{line.title}</span>
+          <span className="min-w-0 flex-1 truncate text-muted-foreground max-md:flex-none">{line.preview}</span>
         </span>
         <span className={cn("truncate text-[13px] [grid-area:note]", TONE_TEXT[line.noteTone])}>{line.note ?? ""}</span>
         <span className="text-right text-[13px] tabular-nums text-muted-foreground [grid-area:when]">

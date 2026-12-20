@@ -103,6 +103,7 @@
 .demo-titlebar { display: flex; flex: none; align-items: center; gap: 8px; height: 44px; padding: 0 16px; border-bottom: 1px solid var(--border); font-size: 13px; }
 .demo-crumb { color: var(--muted-foreground); white-space: nowrap; overflow: hidden; text-overflow: ellipsis; }
 .demo-crumb--here { color: var(--foreground); font-weight: 500; }
+.demo-crumbs { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .demo-crumb-sep { color: var(--muted-foreground); opacity: 0.6; }
 .demo-page { flex: 1; min-height: 0; }
 .demo-chat { flex: 1; min-height: 0; overflow-y: auto; }
@@ -114,5 +115,6 @@
 .demo-toast span { color: var(--muted-foreground); }
 @media (max-width: 767px) {
   .demo-sidebar { display: none; }
+  .demo-crumbs { display: none; }
   .demo-main { margin: 0; border: 0; border-radius: 0; }
 }

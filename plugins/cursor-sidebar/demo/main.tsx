@@ -8,7 +8,7 @@ import { Icon } from "../components/ui/icon";
 import { inboxRoutePath, itemLine, parseInboxRoute, type InboxRoute } from "../src/inbox-model";
 import { InboxPage, type InboxHost } from "../src/InboxPage";
 import type { Decisions } from "../src/useDecisions";
-import { waitingCounts, type WaitingItem } from "../src/waiting";
+import { WAITING_LABEL, waitingCounts, type WaitingItem } from "../src/waiting";
 import { DEMO_ASKS, DEMO_CHAT, DEMO_ITEMS, DEMO_NOW, DEMO_PROJECTS } from "./fixtures";
 
 const pause = (ms = 450) => new Promise((resolve) => setTimeout(resolve, ms));
@@ -145,14 +145,15 @@ function Demo() {
       <main className="demo-main">
         <div className="demo-titlebar">
           <Icon name="Inbox" className="demo-nav-icon" />
-          {open === undefined ? (
-            <span className="demo-crumb demo-crumb--here">Inbox</span>
-          ) : (
-            <>
-              <button type="button" className="demo-crumb" onClick={() => go({ page: "list", kind: null })}>Inbox</button>
+          {/* As BB draws it: the panel's name, then the page's crumbs. A phone's title bar shows the name alone. */}
+          <span className="demo-crumb demo-crumb--here">Inbox</span>
+          {open === undefined ? null : (
+            <span className="demo-crumbs">
               <span className="demo-crumb-sep">/</span>
+              <button type="button" className="demo-crumb" onClick={() => go({ page: "list", kind: open.kind })}>{WAITING_LABEL[open.kind]}</button>
+              <span className="demo-crumb-sep">›</span>
               <span className="demo-crumb demo-crumb--here">{itemLine(open).title}</span>
-            </>
+            </span>
           )}
         </div>
         <div className="demo-page" data-bb-plugin="cursor-sidebar">

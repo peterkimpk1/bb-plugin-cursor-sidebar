@@ -960,6 +960,12 @@ html.dark {
     row-gap: 2px;
   }
 }
+/* On a phone the tab strip scrolls sideways; its right edge fades to say so. */
+@media (max-width: 767px) {
+  .cs-inbox-tabs {
+    mask-image: linear-gradient(to right, #000 calc(100% - 2rem), transparent);
+  }
+}
 /* The dock rises into place when the item opens, and again when it opens into a form. */
 @keyframes cs-inbox-dock-in {
   from {
