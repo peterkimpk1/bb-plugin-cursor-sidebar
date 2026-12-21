@@ -214,6 +214,16 @@ test("an answer that never arrived: send it again, or let it go", () => {
   assert.equal(itemLine(item).note, "Not delivered");
 });
 
+test("an answer with nobody to send it to: let it go on Enter, no resend", () => {
+  for (const outcome of ["no-asker", "asker-gone"] as const) {
+    const item: WaitingItem = {
+      kind: "fix", id: "answer:id-NM-8", source: "answer", projectId: "proj",
+      answer: { taskId: "id-NM-8", key: "NM-8", title: "Pick a queue", answer: "pg-boss", outcome, threadId: null, detail: null },
+    };
+    assert.deepEqual(ids(dockFor(item)), { primary: "let-go", secondary: [], quiet: ["open-task"] });
+  }
+});
+
 test("an approval task: approve on Enter, decline asks for an optional note", () => {
   const spec = dockFor(approvalItem());
   assert.deepEqual(ids(spec), { primary: "approve", secondary: ["decline"], quiet: ["answered-elsewhere", "open-task"] });
