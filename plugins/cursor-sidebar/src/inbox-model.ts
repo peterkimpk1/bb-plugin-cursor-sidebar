@@ -1,10 +1,10 @@
 /**
  * The Inbox page's model, with no React in it: its routes, what a run is
- * asking, how one item reads in the list, and the dock's actions for the item
- * on screen. The dock is the page's one place to act, so what it offers is
+ * asking, how one item reads in the list, what a refresh reports, and the
+ * dock's actions for the item on screen. The dock is the page's one place to act, so what it offers is
  * decided here, per item, and tested without rendering.
  */
-import type { UndeliveredAnswer } from "./server";
+import type { SweepResult, UndeliveredAnswer } from "./server";
 import { WAITING_KINDS, type WaitingItem, type WaitingKind } from "./waiting";
 
 // Routes ---------------------------------------------------------------------
@@ -458,4 +458,60 @@ export function agoLabel(at: number, now: number): string {
   if (hours < 24) return `${hours}h`;
   const days = Math.floor(hours / 24);
   return days < 7 ? `${days}d` : `${Math.floor(days / 7)}w`;
+}
+
+// Refresh ----------------------------------------------------------------------
+
+export interface InboxNotice {
+  tone: "success" | "warning";
+  title: string;
+  description?: string;
+}
+
+function listed(names: readonly string[]): string {
+  if (names.length <= 1) return names[0] ?? "";
+  return `${names.slice(0, -1).join(", ")} and ${names[names.length - 1]}`;
+}
+
+/** How many names a notice spells out before it counts the rest. */
+const NAMED_LIMIT = 4;
+function named(names: readonly string[]): string {
+  if (names.length <= NAMED_LIMIT) return listed(names);
+  return `${names.slice(0, NAMED_LIMIT).join(", ")} and ${names.length - NAMED_LIMIT} more`;
+}
+
+/**
+ * What a refresh says about the decisions it closed because a thread had
+ * already recorded the answer, and about any it could not check. A refresh that
+ * closed nothing says nothing.
+ */
+export function sweepNotices(result: SweepResult): InboxNotice[] {
+  const notices: InboxNotice[] = [];
+  const keys = result.cleared.map((cleared) => cleared.key);
+  if (keys.length > 0) {
+    const one = keys.length === 1;
+    // An asker that is the recording thread, or that was never named, has nothing to be told.
+    const untold = result.cleared.filter((cleared) => cleared.asker === "failed" || cleared.asker === "gone").map((cleared) => cleared.key);
+    const answered = one ? "You already answered it in a thread." : `${named(keys)}. You already answered them in a thread.`;
+    const asker =
+      untold.length === 0
+        ? ""
+        : untold.length === 1
+          ? ` The thread that asked ${untold[0]} was not told.`
+          : ` The threads that asked ${named(untold)} were not told.`;
+    notices.push({
+      tone: untold.length === 0 ? "success" : "warning",
+      title: one ? `Cleared ${keys[0]}` : `Cleared ${keys.length} decisions`,
+      description: answered + asker,
+    });
+  }
+  if (result.failed.length > 0) {
+    const [first, ...rest] = result.failed;
+    notices.push({
+      tone: "warning",
+      title: "Couldn’t check for answered decisions",
+      description: `${first!.name}: ${first!.reason}${rest.length === 0 ? "" : ` (and ${rest.length} more)`}`,
+    });
+  }
+  return notices;
 }

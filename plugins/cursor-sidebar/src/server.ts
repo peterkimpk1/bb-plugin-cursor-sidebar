@@ -22,7 +22,7 @@ import {
 import { createCloudHostWatcher } from "./cloud-hosts";
 import { registerIconCli } from "./icon-cli";
 import { coerceSidebarView } from "./sidebar-view";
-import { answerResultSchema, createDecisionsBridge, decisionAnswerSchema, decisionsResultSchema } from "./decisions-bridge";
+import { answerResultSchema, createDecisionsBridge, decisionAnswerSchema, decisionsResultSchema, sweepResultSchema } from "./decisions-bridge";
 import { BOTS_PLUGIN_ID, DISCORD_PLUGIN_ID, GITHUB_PR_STATUS_PLUGIN_ID } from "./owner-plugins";
 import { createTaskSearch, findTasksResultSchema } from "./task-search";
 import { createThreadRunReader } from "./thread-runs-reader";
@@ -211,6 +211,7 @@ export type {
   DecisionProject,
   DecisionRow,
   DecisionsResult,
+  SweepResult,
   UndeliveredAnswer,
 } from "./decisions-bridge";
 export type { FindTasksResult, TaskResult } from "./task-search";
@@ -290,6 +291,11 @@ export const cursorSidebarRpcContract = defineRpcContract({
     // Close a decision already answered in a conversation; nobody is sent anything.
     input: decisionTargetSchema.extend({ note: z.string().max(4000) }),
     output: z.object({ ok: z.boolean(), error: z.string().nullable() }),
+  },
+  clearAnsweredDecisions: {
+    // The Inbox's refresh: close every decision a thread already recorded the owner's answer for.
+    input: z.object({}),
+    output: sweepResultSchema,
   },
   retryDecisionDelivery: {
     // Send a recorded answer to its asking thread again.
@@ -755,6 +761,9 @@ export default function plugin(bb: BbPluginApi) {
     },
     closeDecisionAnsweredElsewhere(input) {
       return decisions.closeAnsweredElsewhere(input);
+    },
+    clearAnsweredDecisions() {
+      return decisions.clearAnswered();
     },
     retryDecisionDelivery(input) {
       return decisions.retryDelivery(input);

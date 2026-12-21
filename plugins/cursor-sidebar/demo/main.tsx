@@ -72,6 +72,10 @@ function Demo() {
         await pause();
         drop((item) => item.id === `task:${taskId}`);
       },
+      sweep: async () => {
+        await pause(300);
+        return { supported: true, cleared: [], failed: [] };
+      },
       retryDelivery: async (_projectId, taskId) => {
         await pause();
         drop((item) => item.id === `answer:${taskId}`);
