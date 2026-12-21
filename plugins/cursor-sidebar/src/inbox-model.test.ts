@@ -2,9 +2,9 @@ import assert from "node:assert/strict";
 import { test } from "node:test";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { GitHubStatusRow } from "./change-requests";
-import { dockFor, dockQuestion, firstAsk, inboxRoutePath, itemLine, neighbourOf, parseInboxRoute, toAsk } from "./inbox-model";
+import { dockFor, dockQuestion, firstAsk, inboxRoutePath, itemLine, neighbourOf, parseInboxRoute, sweepNotices, toAsk } from "./inbox-model";
 import { mergeReady, type MergeReady } from "./merge-ready";
-import type { DecisionRow } from "./server";
+import type { DecisionRow, SweepResult } from "./server";
 import { waitingCounts, waitingItems, type WaitingItem } from "./waiting";
 
 function thread(id: string, updatedAt: number, overrides: Partial<PluginSidebarThread> = {}): PluginSidebarThread {
@@ -248,4 +248,49 @@ test("a row says what is due: overdue in red, a default already taken as a warni
   assert.equal(overdue.noteTone, "danger");
   assert.equal(itemLine(decideItem({ dueDate: "2026-12-11", isOverdue: true, hasDefaulted: true })).noteTone, "warning");
   assert.equal(itemLine(decideItem()).preview, "Default: Ship it");
+});
+
+const cleared = (key: string, asker: SweepResult["cleared"][number]["asker"] = "told"): SweepResult["cleared"][number] => ({
+  projectId: "proj",
+  taskId: `id-${key}`,
+  key,
+  title: `Decide ${key}`,
+  asker,
+});
+
+test("a refresh names what it cleared, and says when the asker was not told", () => {
+  assert.deepEqual(sweepNotices({ supported: true, cleared: [], failed: [] }), []);
+  // An Opsdesk without the sweep checked nothing; the refresh is then a plain read.
+  assert.deepEqual(sweepNotices({ supported: false, cleared: [], failed: [] }), []);
+
+  assert.deepEqual(sweepNotices({ supported: true, cleared: [cleared("NM-8")], failed: [] }), [
+    { tone: "success", title: "Cleared NM-8", description: "You already answered it in a thread." },
+  ]);
+  // The recording thread asked, or nobody did: there is nobody left to tell.
+  assert.deepEqual(sweepNotices({ supported: true, cleared: [cleared("NM-8", "recorder"), cleared("NM-9", "none")], failed: [] }), [
+    { tone: "success", title: "Cleared 2 decisions", description: "NM-8 and NM-9. You already answered them in a thread." },
+  ]);
+  assert.deepEqual(sweepNotices({ supported: true, cleared: [cleared("NM-8"), cleared("NM-9", "failed"), cleared("NM-10", "gone")], failed: [] }), [
+    {
+      tone: "warning",
+      title: "Cleared 3 decisions",
+      description: "NM-8, NM-9 and NM-10. You already answered them in a thread. The threads that asked NM-9 and NM-10 were not told.",
+    },
+  ]);
+  const many = ["NM-1", "NM-2", "NM-3", "NM-4", "NM-5", "NM-6"].map((key) => cleared(key));
+  assert.match(sweepNotices({ supported: true, cleared: many, failed: [] })[0]!.description ?? "", /^NM-1, NM-2, NM-3, NM-4 and 2 more\./);
+});
+
+test("a refresh says what it could not check", () => {
+  const notices = sweepNotices({
+    supported: true,
+    cleared: [cleared("NM-8")],
+    failed: [
+      { name: "NM-9", reason: "An answer given in the inbox is still being delivered." },
+      { name: "ledger", reason: "Tasks is busy." },
+    ],
+  });
+  assert.deepEqual(notices.map((notice) => notice.title), ["Cleared NM-8", "Couldn’t check for answered decisions"]);
+  assert.equal(notices[1]!.tone, "warning");
+  assert.equal(notices[1]!.description, "NM-9: An answer given in the inbox is still being delivered. (and 1 more)");
 });

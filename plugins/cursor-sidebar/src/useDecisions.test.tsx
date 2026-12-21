@@ -76,3 +76,77 @@ test("an answer given in one place updates the count everywhere it shows", async
   assert.equal(pageSlot.getByTestId("page").textContent, "1");
   assert.equal(badgeSlot.getByTestId("badge").textContent, "1", "the badge follows the page's answer without waiting for its own poll");
 });
+
+test("a sweep takes what it cleared out of every count, and reads again", async () => {
+  cleanup();
+  // NM-3's answer was recorded in a thread; Opsdesk's sweep closes it.
+  const open = new Set(["NM-3", "NM-4"]);
+  let reads = 0;
+  const rpc = {
+    decisions: () => {
+      reads++;
+      return { available: true, reason: null, projects: [{ projectId: "proj", name: "ledger", error: null, rows: [...open].map(row), undelivered: [] }] };
+    },
+    clearAnsweredDecisions: () => {
+      open.delete("NM-3");
+      return { supported: true, cleared: [{ projectId: "proj", taskId: "id-NM-3", key: "NM-3", title: "Approve NM-3", asker: "told" }], failed: [] };
+    },
+  };
+  let page: Decisions | null = null;
+  function Page() {
+    page = useDecisions(true);
+    return <output data-testid="page">{page.state.status === "ready" ? page.state.projects.flatMap((project) => project.rows.map((r) => r.key)).join(" ") : ""}</output>;
+  }
+  function Badge() {
+    return <output data-testid="badge">{useDecisions(false).count}</output>;
+  }
+  const options = { rpc } as never;
+  const pageSlot = renderSlot({ component: Page }, {}, options);
+  const badgeSlot = renderSlot({ component: Badge }, {}, options);
+  await waitFor(() => assert.equal(pageSlot.getByTestId("page").textContent, "NM-3 NM-4"));
+
+  const before = reads;
+  let result: Awaited<ReturnType<Decisions["sweep"]>> | null = null;
+  await act(async () => {
+    result = await page!.sweep();
+  });
+
+  assert.deepEqual(result!.cleared.map((cleared) => cleared.key), ["NM-3"]);
+  assert.equal(pageSlot.getByTestId("page").textContent, "NM-4");
+  assert.equal(badgeSlot.getByTestId("badge").textContent, "1");
+  assert.ok(reads > before, "the sweep ends with a fresh read");
+});
+
+test("a sweep that cannot run still refreshes, and reports why", async () => {
+  cleanup();
+  let reads = 0;
+  const rpc = {
+    decisions: () => {
+      reads++;
+      return { available: true, reason: null, projects: [{ projectId: "proj", name: "ledger", error: null, rows: [row("NM-5")], undelivered: [] }] };
+    },
+    clearAnsweredDecisions: () => {
+      throw new Error("Opsdesk is restarting.");
+    },
+  };
+  let page: Decisions | null = null;
+  function Page() {
+    page = useDecisions(true);
+    return <output data-testid="page">{page.count}</output>;
+  }
+  const pageSlot = renderSlot({ component: Page }, {}, { rpc } as never);
+  await waitFor(() => assert.ok(reads > 0));
+  await waitFor(() => assert.equal(pageSlot.getByTestId("page").textContent, "1"));
+
+  const before = reads;
+  let result: Awaited<ReturnType<Decisions["sweep"]>> | null = null;
+  await act(async () => {
+    result = await page!.sweep();
+  });
+
+  assert.deepEqual(result!.cleared, []);
+  assert.equal(result!.failed.length, 1);
+  assert.match(result!.failed[0]!.reason, /Opsdesk is restarting/);
+  assert.ok(reads > before);
+  assert.equal(pageSlot.getByTestId("page").textContent, "1");
+});

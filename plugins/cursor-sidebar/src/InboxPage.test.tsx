@@ -5,7 +5,7 @@ import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { Ask, AskResolution, InboxRoute } from "./inbox-model";
 import type { InboxHost } from "./InboxPage";
 import type { MergeReady } from "./merge-ready";
-import type { DecisionAnswer, DecisionRow } from "./server";
+import type { DecisionAnswer, DecisionRow, SweepResult } from "./server";
 import type { Decisions } from "./useDecisions";
 import type { WaitingItem } from "./waiting";
 
@@ -88,10 +88,13 @@ interface Calls {
   resolved: { threadId: string; askId: string; resolution: AskResolution }[];
   merged: { environmentId: string; method: string }[];
   told: string[];
+  swept: number;
 }
 
 function harness(ask: Ask | null = null) {
-  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], told: [] };
+  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], told: [], swept: 0 };
+  // What the next press of Refresh finds; a test sets it before pressing.
+  const sweep: { result: SweepResult } = { result: { supported: true, cleared: [], failed: [] } };
   const decisions: Decisions = {
     state: { status: "ready", projects: [], checkedAt: 0, refreshError: null },
     count: 0,
@@ -102,6 +105,10 @@ function harness(ask: Ask | null = null) {
       return { outcome: "delivered", threadId: "thr_a", detail: null };
     },
     closeAnsweredElsewhere: async () => {},
+    sweep: async () => {
+      calls.swept++;
+      return sweep.result;
+    },
     retryDelivery: async () => null,
     acknowledgeDelivery: async () => {},
   };
@@ -126,7 +133,7 @@ function harness(ask: Ask | null = null) {
     notify: (_tone, title) => calls.told.push(title),
     now: () => 60_000,
   };
-  return { calls, decisions, host };
+  return { calls, decisions, host, sweep };
 }
 
 function open(route: InboxRoute, ask: Ask | null = null, items: readonly WaitingItem[] = ITEMS) {
@@ -159,6 +166,31 @@ test("a filter shows one action, and an empty one offers everything again", asyn
   const everything = Array.from(container.querySelectorAll("button")).find((button) => button.textContent === "Show everything");
   act(() => everything!.click());
   assert.deepEqual(calls.went, [{ page: "list", kind: null }]);
+});
+
+test("Refresh clears decisions already answered in a thread, and names them", async () => {
+  const { container, calls, sweep } = open({ page: "list", kind: null });
+  await settle();
+  assert.equal(calls.swept, 0, "opening the Inbox reads it; it closes nothing");
+  sweep.result = {
+    supported: true,
+    cleared: [
+      { projectId: "proj", taskId: "id-NM-8", key: "NM-8", title: "Allow a fourth read", asker: "told" },
+      { projectId: "proj", taskId: "id-NM-9", key: "NM-9", title: "Keep Restock", asker: "none" },
+    ],
+    failed: [],
+  };
+  await act(async () => container.querySelector<HTMLElement>('button[aria-label="Refresh the Inbox"]')!.click());
+  assert.equal(calls.swept, 1);
+  assert.deepEqual(calls.told, ["Cleared 2 decisions"]);
+});
+
+test("a refresh that clears nothing says nothing", async () => {
+  const { container, calls } = open({ page: "list", kind: null });
+  await settle();
+  await act(async () => container.querySelector<HTMLElement>('button[aria-label="Refresh the Inbox"]')!.click());
+  assert.equal(calls.swept, 1);
+  assert.deepEqual(calls.told, []);
 });
 
 test("approving from the dock records the answer and moves on to the next item", async () => {

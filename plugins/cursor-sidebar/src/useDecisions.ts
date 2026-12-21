@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { useRealtimeConnectionState, useRpc } from "@get-bb/plugin-sdk/app";
-import type { DecisionAnswer, DecisionDelivery, DecisionProject, UndeliveredAnswer, cursorSidebarRpcContract } from "./server";
+import type { DecisionAnswer, DecisionDelivery, DecisionProject, SweepResult, UndeliveredAnswer, cursorSidebarRpcContract } from "./server";
 import { isSettledDelivery } from "./decision-delivery";
 
 /**
@@ -41,6 +41,12 @@ export interface Decisions {
   answer: (projectId: string, taskId: string, answer: DecisionAnswer) => Promise<DecisionDelivery | null>;
   /** Closes a decision already answered elsewhere, sending nothing; throws Opsdesk's error. */
   closeAnsweredElsewhere: (projectId: string, taskId: string, note: string) => Promise<void>;
+  /**
+   * Closes the decisions a thread already recorded an answer for, then reads
+   * fresh. Never throws: a sweep that could not run is reported under `failed`,
+   * and the read happens either way.
+   */
+  sweep: () => Promise<SweepResult>;
   /** Sends an undelivered answer again; throws Opsdesk's error. */
   retryDelivery: (projectId: string, taskId: string) => Promise<DecisionDelivery | null>;
   /** Leaves an answer undelivered on purpose; throws Opsdesk's error. */
@@ -236,6 +242,22 @@ export function useDecisions(watching: boolean): Decisions {
     [refresh, rpc],
   );
 
+  const sweep = useCallback(async (): Promise<SweepResult> => {
+    let result: SweepResult;
+    try {
+      result = await rpc.call("clearAnsweredDecisions", {});
+    } catch (cause) {
+      result = { supported: true, cleared: [], failed: [{ name: "Answered decisions", reason: cause instanceof Error ? cause.message : String(cause) }] };
+    }
+    // Opsdesk closed these, so they leave every count now; the read below confirms it.
+    for (const projectId of new Set(result.cleared.map((cleared) => cleared.projectId))) {
+      const gone = new Set(result.cleared.filter((cleared) => cleared.projectId === projectId).map((cleared) => cleared.taskId));
+      patchProject(projectId, (project) => ({ ...project, rows: project.rows.filter((row) => !gone.has(row.taskId)) }));
+    }
+    await read(rpc, true);
+    return result;
+  }, [rpc]);
+
   const retryDelivery = useCallback(
     async (projectId: string, taskId: string) => {
       const result = await rpc.call("retryDecisionDelivery", { projectId, taskId });
@@ -272,6 +294,7 @@ export function useDecisions(watching: boolean): Decisions {
     refresh,
     answer,
     closeAnsweredElsewhere,
+    sweep,
     retryDelivery,
     acknowledgeDelivery,
   };

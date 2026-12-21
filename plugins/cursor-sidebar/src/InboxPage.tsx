@@ -8,7 +8,7 @@ import { useCallback, useEffect, useRef, useState, type ComponentType, type Reac
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import { InboxItem } from "./InboxItem";
-import { agoLabel, itemLine, type Ask, type AskResolution, type InboxRoute, type MergeMethod, type Tone } from "./inbox-model";
+import { agoLabel, itemLine, sweepNotices, type Ask, type AskResolution, type InboxRoute, type MergeMethod, type Tone } from "./inbox-model";
 import type { Decisions } from "./useDecisions";
 import { WAITING_KINDS, WAITING_LABEL, waitingCounts, type WaitingItem, type WaitingKind } from "./waiting";
 
@@ -85,7 +85,7 @@ function InboxList({
   settling: boolean;
   host: InboxHost;
 }) {
-  const { state, refresh } = decisions;
+  const { state, refresh, sweep } = decisions;
   const [refreshing, setRefreshing] = useState(false);
   // Opening the Inbox reads past the shared poll, so it starts current.
   useEffect(() => {
@@ -140,11 +140,16 @@ function InboxList({
             <button
               type="button"
               aria-label="Refresh the Inbox"
-              title="Refresh the Inbox"
+              title="Refresh, and clear decisions you already answered in a thread"
               disabled={refreshing}
               onClick={() => {
                 setRefreshing(true);
-                void refresh(true).finally(() => setRefreshing(false));
+                // Pressing it is what closes them: nothing is cleared on a timer or when the page opens.
+                void sweep()
+                  .then((result) => {
+                    for (const notice of sweepNotices(result)) host.notify(notice.tone, notice.title, notice.description);
+                  })
+                  .finally(() => setRefreshing(false));
               }}
               className="flex size-8 shrink-0 items-center justify-center rounded-full text-muted-foreground hover:bg-state-hover hover:text-foreground focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-md:size-11"
             >
