@@ -290,6 +290,14 @@ export function dockFor(item: WaitingItem, ask: Ask | null = null): DockSpec {
       return replyDock(ask);
     case "fix":
       if (item.source === "answer") {
+        // With no asker, or an archived one, a resend finds nobody again.
+        if (item.answer.outcome === "no-asker" || item.answer.outcome === "asker-gone") {
+          return {
+            primary: { id: "let-go", label: "Let it go", icon: "Check", hint: "Your answer stays on the task; nobody is waiting for it" },
+            secondary: [],
+            quiet: [OPEN_TASK],
+          };
+        }
         return {
           primary: { id: "retry-delivery", label: "Send it again", icon: "RotateCcw", hint: "Send your recorded answer to the asking thread again" },
           secondary: [{ id: "let-go", label: "Let it go", hint: "Leave the answer undelivered on purpose" }],
