@@ -243,7 +243,6 @@ const ANSWERED_ELSEWHERE: DockAction = {
   label: "Already answered",
   hint: "You already answered this in a conversation: close the task without sending anything",
   icon: "CircleCheck",
-  form: { kind: "note", label: "What you decided (optional)", placeholder: "What you decided, for the record (optional)", submit: "Close as answered", required: false },
 };
 
 function clipped(label: string, limit = 32): string {

@@ -88,11 +88,13 @@ interface Calls {
   resolved: { threadId: string; askId: string; resolution: AskResolution }[];
   merged: { environmentId: string; method: string }[];
   told: string[];
+  closed: { taskId: string; note: string }[];
+  letGo: string[];
   swept: number;
 }
 
 function harness(ask: Ask | null = null) {
-  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], told: [], swept: 0 };
+  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], told: [], closed: [], letGo: [], swept: 0 };
   // What the next press of Refresh finds; a test sets it before pressing.
   const sweep: { result: SweepResult } = { result: { supported: true, cleared: [], failed: [] } };
   const decisions: Decisions = {
@@ -104,13 +106,17 @@ function harness(ask: Ask | null = null) {
       calls.answered.push({ taskId, answer });
       return { outcome: "delivered", threadId: "thr_a", detail: null };
     },
-    closeAnsweredElsewhere: async () => {},
+    closeAnsweredElsewhere: async (_projectId, taskId, note) => {
+      calls.closed.push({ taskId, note });
+    },
     sweep: async () => {
       calls.swept++;
       return sweep.result;
     },
     retryDelivery: async () => null,
-    acknowledgeDelivery: async () => {},
+    acknowledgeDelivery: async (_projectId, taskId) => {
+      calls.letGo.push(taskId);
+    },
   };
   const host: InboxHost = {
     go: (route) => calls.went.push(route),
@@ -316,4 +322,23 @@ test("the task link opens inside BB, so the way back survives", async () => {
   assert.equal(links.length, 2);
   // A target makes BB load the whole window again, which empties its back history.
   assert.deepEqual(links.map((link) => link.getAttribute("target")), [null, null]);
+});
+
+test("clearing an item without answering it takes one press and asks for nothing", async () => {
+  const defaulted: WaitingItem = { kind: "decide", id: "task:id-NM-5", projectId: "proj", row: row("NM-5", { hasDefaulted: true }) };
+  const lost: WaitingItem = {
+    kind: "fix", id: "answer:id-NM-6", source: "answer", projectId: "proj",
+    answer: { taskId: "id-NM-6", key: "NM-6", title: "Lost", answer: "", outcome: "no-asker", threadId: null, detail: null },
+  };
+  const press = async (id: string, action: string) => {
+    const { container, calls } = open({ page: "item", id }, null, [...ITEMS, defaulted, lost]);
+    await settle();
+    await act(async () => dockAction(container, action)!.click());
+    assert.equal(container.querySelector("[data-dock-form]"), null);
+    cleanup();
+    return calls;
+  };
+  assert.deepEqual((await press("task:id-NM-1", "answered-elsewhere")).closed, [{ taskId: "id-NM-1", note: "" }]);
+  assert.deepEqual((await press("task:id-NM-5", "dismiss")).answered, [{ taskId: "id-NM-5", answer: { kind: "dismiss" } }]);
+  assert.deepEqual((await press("answer:id-NM-6", "let-go")).letGo, ["id-NM-6"]);
 });

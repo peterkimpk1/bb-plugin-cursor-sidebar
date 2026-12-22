@@ -182,7 +182,7 @@ The item page shows the ask, the run's conversation when there is one, and a doc
 | A decision | Accept default, or Answer when it has none | Keep the default, already answered, open the task |
 | A pull request ready to merge | Merge, then confirm the merge method | Open the pull request, open the thread |
 
-Enter runs the main button. J and K, or the arrow keys, walk the queue. Esc returns to the list. After you act on an item, the page moves to the next one.
+Already answered, Keep the default and Let it go act on one press and ask for nothing. Enter runs the main button. J and K, or the arrow keys, walk the queue. Esc returns to the list. After you act on an item, the page moves to the next one.
 
 Opening an item's task shows a **Back to approval** button (or **Back to decision**) at the bottom left of the Tasks page. It returns to that item, and stays until you leave Tasks. BB's own back arrow works too.
 
