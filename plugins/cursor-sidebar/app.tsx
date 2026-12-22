@@ -12,6 +12,7 @@ import {
 import { CursorNavigation } from "./src/CursorNavigation";
 import { INBOX_PANEL } from "./src/inbox-open";
 import { InboxPanel, useInboxBadge, useInboxPageTitle } from "./src/InboxPanel";
+import { InboxReturnButton } from "./src/InboxReturnButton";
 import { SidebarSettings } from "./src/SidebarSettings";
 
 export default definePluginApp((app) => {
@@ -62,6 +63,9 @@ export default definePluginApp((app) => {
     experimental_useBadge: useInboxBadge,
     experimental_usePageTitle: useInboxPageTitle,
   });
+
+  // The way back to an Inbox item from the task it opened.
+  app.slots.experimental_appOverlay({ id: "inbox-return", component: InboxReturnButton });
 
   app.slots.settingsSection({
     id: "sidebar",

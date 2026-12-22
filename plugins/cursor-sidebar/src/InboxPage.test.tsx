@@ -308,3 +308,12 @@ test("at desktop width the item page has no phone bar", async () => {
   assert.equal(container.querySelector("[data-inbox-phone-bar]"), null);
   assert.equal(container.querySelectorAll("[data-inbox-stepper]").length, 1);
 });
+
+test("the task link opens inside BB, so the way back survives", async () => {
+  const { container } = open({ page: "item", id: "task:id-NM-1" });
+  await settle();
+  const links = Array.from(container.querySelectorAll<HTMLAnchorElement>('a[href="/tasks/NM-1"]'));
+  assert.equal(links.length, 2);
+  // A target makes BB load the whole window again, which empties its back history.
+  assert.deepEqual(links.map((link) => link.getAttribute("target")), [null, null]);
+});
