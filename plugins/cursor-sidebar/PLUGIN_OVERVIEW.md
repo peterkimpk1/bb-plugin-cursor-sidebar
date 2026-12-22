@@ -184,6 +184,8 @@ The item page shows the ask, the run's conversation when there is one, and a doc
 
 Enter runs the main button. J and K, or the arrow keys, walk the queue. Esc returns to the list. After you act on an item, the page moves to the next one.
 
+Opening an item's task shows a **Back to approval** button (or **Back to decision**) at the bottom left of the Tasks page. It returns to that item, and stays until you leave Tasks. BB's own back arrow works too.
+
 On a phone the item page has its own top bar: **Inbox** goes back to the list, and the arrows beside the position walk the queue. The dock spans the screen, and three or more choices stack one per row. The list's tab strip scrolls sideways and leaves out tabs with nothing in them.
 
 The page, the navigation badge and the sidebar's Inbox button read one shared queue, so an answer given on the page changes every count at once.

@@ -22,6 +22,7 @@ import { useFindChromeMount } from "./find-chrome";
 import { visibleInboxThreads } from "./inbox";
 import { firstAsk, INBOX_NARROW_QUERY, inboxRoutePath, itemLine, parseInboxRoute } from "./inbox-model";
 import { INBOX_PANEL } from "./inbox-open";
+import { rememberInboxItem } from "./inbox-return";
 import { InboxPage, type InboxHost } from "./InboxPage";
 import { useMergeReady } from "./merge-ready";
 import { ProviderMark } from "./ProviderMark";
@@ -128,6 +129,10 @@ export function InboxPanel({ subPath }: PluginNavPanelProps) {
   const opened = route.page === "item" ? items.find((item) => item.id === route.id) : undefined;
   const title = opened === undefined ? null : itemLine(opened).title;
   const kind = opened?.kind ?? null;
+  const openedId = opened?.id ?? null;
+  useEffect(() => {
+    if (openedId !== null && kind !== null) rememberInboxItem(openedId, kind);
+  }, [kind, openedId]);
   useEffect(() => {
     publishOpenItem(title === null || kind === null ? null : { title, kind });
     return () => publishOpenItem(null);

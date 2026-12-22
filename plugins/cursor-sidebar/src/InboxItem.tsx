@@ -430,7 +430,6 @@ function ItemChips({ item, host }: { item: WaitingItem; host: InboxHost }) {
       {line.reference !== null && item.kind !== "merge" ? (
         <a
           href={host.taskHref(line.reference)}
-          target="_top"
           title={`Open ${line.reference} in Tasks`}
           translate="no"
           className="inline-flex h-7 items-center rounded-full border border-border px-2.5 font-mono text-xs tabular-nums text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
@@ -591,7 +590,6 @@ function ItemContext({ item, askState, host }: { item: WaitingItem; askState: As
           Blocks{" "}
           <a
             href={host.taskHref(row.parentKey)}
-            target="_top"
             translate="no"
             className="rounded-sm font-mono tabular-nums text-foreground underline decoration-dotted underline-offset-2 focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring"
           >

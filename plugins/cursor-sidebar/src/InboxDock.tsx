@@ -166,7 +166,8 @@ function DockButton({
     return (
       <a
         href={href}
-        target={external ? "_blank" : "_top"}
+        // An app route takes no target: with one, BB reloads the window and its back arrow has nowhere to go.
+        target={external ? "_blank" : undefined}
         rel={external ? "noreferrer" : undefined}
         title={title}
         data-dock-action={action.id}
