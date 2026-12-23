@@ -194,7 +194,7 @@ On a phone the item page has its own top bar: **Inbox** goes back to the list, a
 
 The page, the navigation badge and the sidebar's Inbox button read one shared queue, so an answer given on the page changes every count at once.
 
-A decision you answered in a thread stays an open task, so it stays listed. The list's refresh button clears those: it asks Opsdesk to close every decision whose task carries an agent's record of your answer (`Decided: …`, `Peter's answer, …`, `Owner answer: …`) with nothing from you after it, then says which ones it closed and whether the thread that asked was told. Only a press of the button does this; opening the page and the timed reads close nothing. An Opsdesk without `clearAnsweredDecisions` makes the button a plain refresh.
+A decision you answered in a thread stays listed until its task closes. When the thread that asked records your answer on the task, Opsdesk closes it within a minute. The list's refresh button clears the rest, such as an answer another thread recorded: it asks Opsdesk to close every decision whose task carries an agent's record of your answer (`Decided: …`, `Peter's answer, …`, `Owner answer: …`) with nothing from you after it, then says which ones it closed and whether the thread that asked was told. Opening the page and its timed reads close nothing. An Opsdesk without `clearAnsweredDecisions` makes the button a plain refresh.
 
 `demo/build.mjs` builds `demo/dist/inbox-demo.html`, the same page in a stand-in window with made-up data, for design review outside BB.
 

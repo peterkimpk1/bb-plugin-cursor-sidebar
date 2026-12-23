@@ -153,7 +153,7 @@ function InboxList({
               disabled={refreshing}
               onClick={() => {
                 setRefreshing(true);
-                // Pressing it is what closes them: nothing is cleared on a timer or when the page opens.
+                // Pressing it is what closes these: opening the page or its timed reads never do.
                 void sweep()
                   .then((result) => {
                     for (const notice of sweepNotices(result)) host.notify(notice.tone, notice.title, notice.description);
