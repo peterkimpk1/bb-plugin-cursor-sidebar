@@ -28,7 +28,7 @@ function rememberedMethod(): MergeMethod {
 
 const FOCUS = "focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring";
 const PILL_BUTTON = cn(
-  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-50 max-md:h-11",
+  "inline-flex h-9 shrink-0 items-center gap-1.5 rounded-full px-3.5 text-sm font-medium transition-[background-color,color,transform] duration-150 ease-out active:scale-[0.97] motion-reduce:transition-none motion-reduce:active:scale-100 disabled:pointer-events-none disabled:opacity-50 max-md:h-11 max-md:px-2.5",
   FOCUS,
 );
 const PRIMARY = cn(PILL_BUTTON, "bg-primary text-primary-foreground hover:bg-primary/90 max-md:min-w-0 max-md:flex-1 max-md:justify-center");
@@ -39,7 +39,7 @@ const STACKED_LAST = "max-md:min-w-0 max-md:flex-1 max-md:justify-start";
 const SECONDARY = cn(PILL_BUTTON, "text-foreground hover:bg-state-hover");
 const DANGER = cn(PILL_BUTTON, "text-destructive hover:bg-destructive/10");
 const ICON_BUTTON = cn(
-  "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 ease-out hover:bg-state-hover hover:text-foreground motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-50 max-md:size-11",
+  "inline-flex size-9 shrink-0 items-center justify-center rounded-full text-muted-foreground transition-colors duration-150 ease-out hover:bg-state-hover hover:text-foreground motion-reduce:transition-none disabled:pointer-events-none disabled:opacity-50 max-md:h-11 max-md:w-10",
   FOCUS,
 );
 
@@ -115,7 +115,7 @@ export function InboxDock({
             />
           ))}
           {spec.quiet.length > 0 && (spec.primary !== null || spec.secondary.length > 0) ? (
-            <span aria-hidden="true" className={cn("mx-1 h-5 w-px shrink-0 bg-border", stacked && "max-md:hidden")} />
+            <span aria-hidden="true" className={cn("mx-1 h-5 w-px shrink-0 bg-border max-md:hidden")} />
           ) : null}
           {spec.quiet.map((action) => (
             <DockButton key={action.id} action={action} className={ICON_BUTTON} busy={busy} hrefOf={hrefOf} onPress={press} iconOnly />

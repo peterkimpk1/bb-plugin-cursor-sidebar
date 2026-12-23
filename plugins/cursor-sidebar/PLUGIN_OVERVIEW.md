@@ -182,7 +182,7 @@ The item page shows the ask, the conversation of the run that is asking, and a d
 | A decision | Accept default, or Answer when it has none | Keep the default, already answered, open the thread, open the task |
 | A pull request ready to merge | Merge, then confirm the merge method | Open the pull request, open the thread |
 
-An approval or a decision shows its whole request and the conversation of the thread on its `Asker:` line. With no asker recorded, or with an Opsdesk that does not send `request` and `askerThreadId`, it shows the task's summary alone. Every conversation opens at its newest message.
+An approval or a decision shows its whole request and the conversation of the thread on its `Asker:` line. With no asker recorded, or with an Opsdesk that does not send `request` and `askerThreadId`, it shows the task's summary alone. The page scrolls as one, like a chat: the conversation first, then what it needs from you, just above the dock. It opens there; scroll up for older messages.
 
 Already answered, Keep the default and Let it go act on one press and ask for nothing. Enter runs the main button. J and K, or the arrow keys, walk the queue. Esc returns to the list. After you act on an item, the page moves to the next one.
 
@@ -194,7 +194,7 @@ On a phone the item page has its own top bar: **Inbox** goes back to the list, a
 
 The page, the navigation badge and the sidebar's Inbox button read one shared queue, so an answer given on the page changes every count at once.
 
-A decision you answered in a thread stays an open task, so it stays listed. The list's refresh button clears those: it asks Opsdesk to close every decision whose task carries an agent's record of your answer (`Decided: …`, `Peter's answer, …`, `Owner answer: …`) with nothing from you after it, then says which ones it closed and whether the thread that asked was told. Only a press of the button does this; opening the page and the timed reads close nothing. An Opsdesk without `clearAnsweredDecisions` makes the button a plain refresh.
+A decision you answered in a thread stays listed until its task closes. When the thread that asked records your answer on the task, Opsdesk closes it within a minute. The list's refresh button clears the rest, such as an answer another thread recorded: it asks Opsdesk to close every decision whose task carries an agent's record of your answer (`Decided: …`, `Peter's answer, …`, `Owner answer: …`) with nothing from you after it, then says which ones it closed and whether the thread that asked was told. Opening the page and its timed reads close nothing. An Opsdesk without `clearAnsweredDecisions` makes the button a plain refresh.
 
 `demo/build.mjs` builds `demo/dist/inbox-demo.html`, the same page in a stand-in window with made-up data, for design review outside BB.
 

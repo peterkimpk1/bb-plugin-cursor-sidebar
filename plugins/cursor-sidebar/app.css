@@ -944,6 +944,16 @@ html.dark {
   background-color: color-mix(in oklab, var(--bbs-red) 16%, transparent);
 }
 
+.cs-inbox-head,
+.cs-inbox-scroll {
+  /* Both leave room for the scrollbar, so the title and the page share one left edge. */
+  scrollbar-gutter: stable;
+}
+.cs-inbox-scroll {
+  /* What scrolls under the title fades out instead of being cut by a line. */
+  mask-image: linear-gradient(to bottom, transparent, #000 20px);
+}
+
 /* The Inbox page (main window). One row is source, what it is, what it waits
    for, and how long; on a phone the row stacks. */
 .cs-inbox-row {

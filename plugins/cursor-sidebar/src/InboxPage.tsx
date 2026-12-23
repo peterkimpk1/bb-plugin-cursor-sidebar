@@ -22,7 +22,7 @@ export interface InboxHost {
   openUrl(url: string): void;
   /** The app route of a task in BB Tasks. */
   taskHref(taskKey: string): string;
-  /** The run's conversation, read-only, filling the space it is given. */
+  /** The run's conversation, read-only, as tall as its messages; the page scrolls it. */
   Chat: ComponentType<{ threadId: string }>;
   /** Markdown as BB draws a chat message. */
   Markdown: ComponentType<{ content: string; className?: string }>;
@@ -153,7 +153,7 @@ function InboxList({
               disabled={refreshing}
               onClick={() => {
                 setRefreshing(true);
-                // Pressing it is what closes them: nothing is cleared on a timer or when the page opens.
+                // Pressing it is what closes these: opening the page or its timed reads never do.
                 void sweep()
                   .then((result) => {
                     for (const notice of sweepNotices(result)) host.notify(notice.tone, notice.title, notice.description);
