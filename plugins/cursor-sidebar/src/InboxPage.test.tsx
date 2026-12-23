@@ -357,6 +357,9 @@ test("an approval shows its whole request and the conversation of the thread tha
   await settle();
   assert.equal(container.querySelector("[data-chat]")?.getAttribute("data-chat"), "thr_asker");
   assert.equal(container.querySelector("[data-markdown]")?.textContent, "Every screen, in full.");
+  // One scroll holds both, the ask last, next to the dock.
+  const parts = container.querySelector("[data-inbox-scroll]")!.querySelectorAll("[data-inbox-chat], [data-inbox-ask]");
+  assert.deepEqual(Array.from(parts, (part) => part.hasAttribute("data-inbox-ask")), [false, true]);
   act(() => dockAction(container, "open-thread")!.click());
   assert.deepEqual(calls.threads, ["thr_asker"]);
 });

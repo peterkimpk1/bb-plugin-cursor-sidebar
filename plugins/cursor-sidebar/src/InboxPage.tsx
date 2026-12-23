@@ -22,7 +22,7 @@ export interface InboxHost {
   openUrl(url: string): void;
   /** The app route of a task in BB Tasks. */
   taskHref(taskKey: string): string;
-  /** The run's conversation, read-only, filling the space it is given. */
+  /** The run's conversation, read-only, as tall as its messages; the page scrolls it. */
   Chat: ComponentType<{ threadId: string }>;
   /** Markdown as BB draws a chat message. */
   Markdown: ComponentType<{ content: string; className?: string }>;

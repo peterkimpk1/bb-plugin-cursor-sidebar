@@ -44,6 +44,40 @@ const TONE_TEXT: Record<Tone, string> = {
   good: "text-[color:var(--success)]",
 };
 
+/** Room kept above an ask too tall to fit, so its first line clears the fade at the top. */
+const ASK_CLEARANCE = 24;
+
+/**
+ * Opens the page at the ask: scrolled to the end, or to the ask's first line
+ * when it is taller than the page. It holds that place while the conversation
+ * above loads, until the reader scrolls or presses in it.
+ */
+function useOpenAtAsk(id: string, shown: boolean) {
+  const scroller = useRef<HTMLDivElement>(null);
+  const asked = useRef<HTMLDivElement>(null);
+  useEffect(() => {
+    const page = scroller.current;
+    const ask = asked.current;
+    if (page === null || ask === null || typeof ResizeObserver === "undefined") return;
+    const place = () => {
+      const top = ask.getBoundingClientRect().top - page.getBoundingClientRect().top + page.scrollTop;
+      page.scrollTop = Math.min(page.scrollHeight - page.clientHeight, top - ASK_CLEARANCE);
+    };
+    const sizes = new ResizeObserver(place);
+    sizes.observe(page);
+    for (const child of page.children) sizes.observe(child);
+    place();
+    const inputs = ["wheel", "touchstart", "pointerdown", "keydown"] as const;
+    const stop = () => {
+      sizes.disconnect();
+      for (const input of inputs) page.removeEventListener(input, stop);
+    };
+    for (const input of inputs) page.addEventListener(input, stop, { passive: true });
+    return stop;
+  }, [id, shown]);
+  return { scroller, asked };
+}
+
 export function InboxItem({
   id,
   items,
@@ -207,6 +241,8 @@ export function InboxItem({
   );
 
   // Enter takes the dock's main action; J and K (or the arrows) walk the queue; Escape steps back.
+  const { scroller, asked } = useOpenAtAsk(id, item !== undefined);
+
   const openedAt = useRef(0);
   useEffect(() => {
     openedAt.current = Date.now();
@@ -305,25 +341,30 @@ export function InboxItem({
           {stepper}
         </div>
       ) : null}
-      <div className={cn("min-h-0", hasChat ? "flex flex-1 flex-col" : "flex-1 overflow-y-auto")}>
-        <div className={cn("shrink-0", hasChat && "max-h-[46%] overflow-y-auto border-b border-border max-md:max-h-[60%]")}>
-          <div className="mx-auto w-full max-w-4xl px-6 pb-5 pt-6 max-md:px-4">
-            <div className="flex items-start gap-3">
-              <div className="min-w-0 flex-1">
-                <p className="pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{KIND_LEAD[item.kind]}</p>
-                <h1 className="text-balance text-2xl font-semibold leading-8 tracking-tight">{line.title}</h1>
-              </div>
-              {narrow ? null : <div className="pt-4">{stepper}</div>}
+      <div className="cs-inbox-head shrink-0 overflow-hidden">
+        <div className="mx-auto w-full max-w-4xl px-6 pb-2 pt-6 max-md:px-4 max-md:pt-4">
+          <div className="flex items-start gap-3">
+            <div className="min-w-0 flex-1">
+              <p className="pb-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{KIND_LEAD[item.kind]}</p>
+              <h1 className="text-balance text-2xl font-semibold leading-8 tracking-tight max-md:text-xl max-md:leading-7">{line.title}</h1>
             </div>
-            <ItemChips item={item} host={host} />
+            {narrow ? null : <div className="pt-4">{stepper}</div>}
+          </div>
+          <ItemChips item={item} host={host} />
+        </div>
+      </div>
+      {/* One page, read like the chat it comes from: the conversation, then what it needs from you, last and next to the dock. */}
+      <div ref={scroller} className="cs-inbox-scroll min-h-0 flex-1 overflow-y-auto" data-inbox-scroll="">
+        <div className={cn("mx-auto flex w-full max-w-4xl flex-col", hasChat && "min-h-full justify-end")}>
+          {hasChat ? (
+            <section aria-label={thread === null ? "The asking thread’s conversation" : "The run’s conversation"} className="px-2 max-md:px-0" data-inbox-chat="">
+              <host.Chat threadId={chatThreadId} />
+            </section>
+          ) : null}
+          <div ref={asked} className="px-6 pb-4 pt-2 max-md:px-4" data-inbox-ask="">
             <ItemContext item={item} askState={askState} host={host} />
           </div>
         </div>
-        {hasChat ? (
-          <section aria-label={thread === null ? "The asking thread’s conversation" : "The run’s conversation"} className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-2" data-inbox-chat="">
-            <host.Chat threadId={chatThreadId} />
-          </section>
-        ) : null}
       </div>
       <InboxDock
         spec={askState.status === "loading" ? { primary: null, secondary: [], quiet: spec.quiet } : spec}
@@ -459,7 +500,7 @@ function ItemChips({ item, host }: { item: WaitingItem; host: InboxHost }) {
 
 function Panel({ children, label }: { children: ReactNode; label: string }) {
   return (
-    <section aria-label={label} className="mt-4 rounded-xl border border-border bg-card px-4 py-3.5 text-card-foreground">
+    <section aria-label={label} className="mt-2 rounded-xl border border-primary/45 bg-card px-4 py-3.5 text-card-foreground">
       {children}
     </section>
   );
@@ -545,7 +586,7 @@ function ItemContext({ item, askState, host }: { item: WaitingItem; askState: As
   if (item.kind === "fix") {
     return (
       <Panel label="What went wrong">
-        <p className="text-sm leading-6">This run failed while you were away and nobody has opened it since. Its last messages are below.</p>
+        <p className="text-sm leading-6">This run failed while you were away and nobody has opened it since. Its last messages are above.</p>
       </Panel>
     );
   }
@@ -575,16 +616,16 @@ function ItemContext({ item, askState, host }: { item: WaitingItem; askState: As
   const due = dueNote(row);
   return (
     <>
-      {row.request || row.summary ? (
+      {row.request || row.summary || row.defaultPick !== null ? (
         <Panel label="The question">
-          <host.Markdown content={row.request || row.summary} className="text-[15px] leading-7" />
-        </Panel>
-      ) : null}
-      {row.defaultPick !== null ? (
-        <Panel label="The default">
-          <Lead>{row.hasDefaulted ? "It went ahead with the default" : "If you don’t answer, it goes with"}</Lead>
-          <p className="text-[15px] leading-7">{row.defaultPick}</p>
-          {due.note !== null && !row.hasDefaulted ? <p className={cn("pt-1 text-xs", TONE_TEXT[due.tone])}>{due.note}</p> : null}
+          {row.request || row.summary ? <host.Markdown content={row.request || row.summary} className="text-[15px] leading-7" /> : null}
+          {row.defaultPick !== null ? (
+            <div className={cn(Boolean(row.request || row.summary) && "mt-3 border-t border-border pt-3")}>
+              <Lead>{row.hasDefaulted ? "It went ahead with the default" : "If you don’t answer, it goes with"}</Lead>
+              <p className="text-[15px] leading-7">{row.defaultPick}</p>
+              {due.note !== null && !row.hasDefaulted ? <p className={cn("pt-1 text-xs", TONE_TEXT[due.tone])}>{due.note}</p> : null}
+            </div>
+          ) : null}
         </Panel>
       ) : null}
       {row.parentKey !== null ? (

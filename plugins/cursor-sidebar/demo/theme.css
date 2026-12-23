@@ -106,7 +106,6 @@
 .demo-crumbs { display: flex; min-width: 0; align-items: center; gap: 8px; }
 .demo-crumb-sep { color: var(--muted-foreground); opacity: 0.6; }
 .demo-page { flex: 1; min-height: 0; }
-.demo-chat { flex: 1; min-height: 0; overflow-y: auto; }
 .demo-chat-inner { display: flex; flex-direction: column; gap: 12px; width: 100%; padding: 20px 16px; }
 .demo-bubble { max-width: 80%; font-size: 14px; line-height: 1.6; }
 .demo-bubble--you { align-self: flex-end; padding: 8px 14px; border-radius: 16px; background: var(--muted); }

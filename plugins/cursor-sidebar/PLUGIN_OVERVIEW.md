@@ -182,7 +182,7 @@ The item page shows the ask, the conversation of the run that is asking, and a d
 | A decision | Accept default, or Answer when it has none | Keep the default, already answered, open the thread, open the task |
 | A pull request ready to merge | Merge, then confirm the merge method | Open the pull request, open the thread |
 
-An approval or a decision shows its whole request and the conversation of the thread on its `Asker:` line. With no asker recorded, or with an Opsdesk that does not send `request` and `askerThreadId`, it shows the task's summary alone. Every conversation opens at its newest message.
+An approval or a decision shows its whole request and the conversation of the thread on its `Asker:` line. With no asker recorded, or with an Opsdesk that does not send `request` and `askerThreadId`, it shows the task's summary alone. The page scrolls as one, like a chat: the conversation first, then what it needs from you, just above the dock. It opens there; scroll up for older messages.
 
 Already answered, Keep the default and Let it go act on one press and ask for nothing. Enter runs the main button. J and K, or the arrow keys, walk the queue. Esc returns to the list. After you act on an item, the page moves to the next one.
 

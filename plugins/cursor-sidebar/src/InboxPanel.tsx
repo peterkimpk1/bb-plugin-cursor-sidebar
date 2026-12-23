@@ -9,6 +9,7 @@ import {
   experimental_usePluginId as usePluginId,
   experimental_useSidebarThreads as useSidebarThreads,
   Markdown,
+  ThreadChat,
   useBbNavigate,
   useRpc,
   useSdk,
@@ -23,7 +24,6 @@ import { visibleInboxThreads } from "./inbox";
 import { firstAsk, INBOX_NARROW_QUERY, inboxRoutePath, itemLine, parseInboxRoute } from "./inbox-model";
 import { INBOX_PANEL } from "./inbox-open";
 import { rememberInboxItem } from "./inbox-return";
-import { InboxChat } from "./InboxChat";
 import { InboxPage, type InboxHost } from "./InboxPage";
 import { useMergeReady } from "./merge-ready";
 import { ProviderMark } from "./ProviderMark";
@@ -68,6 +68,11 @@ const subscribeOpenItem = (listener: () => void) => {
   return () => openItemListeners.delete(listener);
 };
 const readOpenItem = () => openItem;
+
+/** Grows with its messages: the item page scrolls it together with the ask. */
+function InboxChat({ threadId }: { threadId: string }) {
+  return <ThreadChat threadId={threadId} variant="timeline" layout="document" />;
+}
 
 export function InboxPanel({ subPath }: PluginNavPanelProps) {
   const route = useMemo(() => parseInboxRoute(subPath), [subPath]);
