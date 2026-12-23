@@ -85,7 +85,7 @@ await sdk.plugins.callRpc({
 
 ### Storage
 
-SQLite in the plugin's data directory: `sidebar_view`, `project_icon`, `thread_order`, `thread_order_revision`, `thread_lifecycle` and `project_visibility`. Native projects, pins and folders stay in BB.
+SQLite in the plugin's data directory: `sidebar_view`, `inbox_auto`, `project_icon`, `thread_order`, `thread_order_revision`, `thread_lifecycle` and `project_visibility`. Native projects, pins and folders stay in BB.
 
 ## Reference
 
@@ -169,7 +169,7 @@ The Inbox is a page in the main window (`/plugins/cursor-sidebar/inbox`). The In
 
 The list groups items by what they need from you: **Reply** (a run asked something), **Fix** (a run failed while you were away, or your answer did not reach its run), **Approve**, **Merge** (a pull request GitHub PR Status reports as ready to merge, and that is not set to auto-merge or in a merge queue) and **Decide**. A row opens its item. No row acts on its own.
 
-The item page shows the ask, the run's conversation when there is one, and a dock at the bottom whose buttons follow the item.
+The item page shows the ask, the conversation of the run that is asking, and a dock at the bottom whose buttons follow the item.
 
 | Item | Main button | Other buttons |
 |---|---|---|
@@ -178,11 +178,15 @@ The item page shows the ask, the run's conversation when there is one, and a doc
 | A run finished with a question in prose | Reply | Open the thread |
 | A run failed | Retry the run | Reply, mark as seen, open the thread |
 | Your answer did not reach its run | Send it again | Let it go, open the task |
-| An approval | Approve | Decline, already answered, open the task |
-| A decision | Accept default, or Answer when it has none | Keep the default, already answered, open the task |
+| An approval | Approve | Decline, already answered, open the thread, open the task |
+| A decision | Accept default, or Answer when it has none | Keep the default, already answered, open the thread, open the task |
 | A pull request ready to merge | Merge, then confirm the merge method | Open the pull request, open the thread |
 
+An approval or a decision shows its whole request and the conversation of the thread on its `Asker:` line. With no asker recorded, or with an Opsdesk that does not send `request` and `askerThreadId`, it shows the task's summary alone. Every conversation opens at its newest message.
+
 Already answered, Keep the default and Let it go act on one press and ask for nothing. Enter runs the main button. J and K, or the arrow keys, walk the queue. Esc returns to the list. After you act on an item, the page moves to the next one.
+
+**Auto**, the switch beside the refresh button, takes the first answer for you. It is off until you turn it on, and turning it on also takes what already waits. It picks the first option of every question a run asks, and accepts the default of a decision that names one. The answer says it was picked automatically, so the run does not read it as your approval of anything. These still wait for you: approvals, commands and permissions a run asks for, merges, failed runs, decisions with no default, and questions with no options or no room for that note. It runs on the server, so it works with BB closed: questions are answered as they arrive, decisions within a minute. An answer that fails is not sent again and stays in the list. **Answered by Auto**, at the foot of the list, shows what it took in the last day.
 
 Opening an item's task shows a **Back to approval** button (or **Back to decision**) at the bottom left of the Tasks page. It returns to that item, and stays until you leave Tasks. BB's own back arrow works too.
 

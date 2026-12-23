@@ -35,7 +35,7 @@ function thread(id: string, updatedAt: number, overrides: Partial<PluginSidebarT
 
 function decision(key: string, overrides: Partial<DecisionRow> = {}): DecisionRow {
   return {
-    taskId: `id-${key}`, key, title: `Decide ${key}`, kind: "decision", summary: "",
+    taskId: `id-${key}`, key, title: `Decide ${key}`, kind: "decision", summary: "", request: "", askerThreadId: null,
     defaultPick: "Ship it", dueDate: null, isOverdue: false, hasDefaulted: false,
     parentKey: null, parentTitle: null,
     ...overrides,

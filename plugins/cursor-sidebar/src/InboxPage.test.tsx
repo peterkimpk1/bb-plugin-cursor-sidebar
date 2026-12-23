@@ -3,6 +3,7 @@ import { after, afterEach, test } from "node:test";
 import { JSDOM } from "jsdom";
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { Ask, AskResolution, InboxRoute } from "./inbox-model";
+import type { InboxAutoState } from "./inbox-auto";
 import type { InboxHost } from "./InboxPage";
 import type { MergeReady } from "./merge-ready";
 import type { DecisionAnswer, DecisionRow, SweepResult } from "./server";
@@ -64,7 +65,7 @@ function thread(id: string, overrides: Partial<PluginSidebarThread> = {}): Plugi
 
 function row(key: string, overrides: Partial<DecisionRow> = {}): DecisionRow {
   return {
-    taskId: `id-${key}`, key, title: `Decide ${key}`, kind: "decision", summary: "Why it matters.",
+    taskId: `id-${key}`, key, title: `Decide ${key}`, kind: "decision", summary: "Why it matters.", request: "", askerThreadId: null,
     defaultPick: "Ship it", dueDate: null, isOverdue: false, hasDefaulted: false, parentKey: null, parentTitle: null,
     ...overrides,
   };
@@ -91,10 +92,12 @@ interface Calls {
   closed: { taskId: string; note: string }[];
   letGo: string[];
   swept: number;
+  auto: boolean[];
+  threads: string[];
 }
 
 function harness(ask: Ask | null = null) {
-  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], told: [], closed: [], letGo: [], swept: 0 };
+  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], told: [], closed: [], letGo: [], swept: 0, auto: [], threads: [] };
   // What the next press of Refresh finds; a test sets it before pressing.
   const sweep: { result: SweepResult } = { result: { supported: true, cleared: [], failed: [] } };
   const decisions: Decisions = {
@@ -120,10 +123,11 @@ function harness(ask: Ask | null = null) {
   };
   const host: InboxHost = {
     go: (route) => calls.went.push(route),
-    openThread: () => {},
+    openThread: (id) => calls.threads.push(id),
     openUrl: () => {},
     taskHref: (key) => `/tasks/${key}`,
     Chat: ({ threadId }) => <div data-chat={threadId} />,
+    Markdown: ({ content }) => <div data-markdown="">{content}</div>,
     ProviderMark: () => null,
     projectName: () => "npi-manager",
     asks: async () => ask,
@@ -142,9 +146,10 @@ function harness(ask: Ask | null = null) {
   return { calls, decisions, host, sweep };
 }
 
-function open(route: InboxRoute, ask: Ask | null = null, items: readonly WaitingItem[] = ITEMS) {
+function open(route: InboxRoute, ask: Ask | null = null, items: readonly WaitingItem[] = ITEMS, state: InboxAutoState | null = { enabled: false, recent: [] }) {
   const kit = harness(ask);
-  const view = render(<InboxPage route={route} items={items} decisions={kit.decisions} threadsLoading={false} host={kit.host} />);
+  const auto = { state, set: async (enabled: boolean) => void kit.calls.auto.push(enabled) };
+  const view = render(<InboxPage route={route} items={items} decisions={kit.decisions} auto={auto} threadsLoading={false} host={kit.host} />);
   return { ...kit, ...view };
 }
 
@@ -341,4 +346,47 @@ test("clearing an item without answering it takes one press and asks for nothing
   assert.deepEqual((await press("task:id-NM-1", "answered-elsewhere")).closed, [{ taskId: "id-NM-1", note: "" }]);
   assert.deepEqual((await press("task:id-NM-5", "dismiss")).answered, [{ taskId: "id-NM-5", answer: { kind: "dismiss" } }]);
   assert.deepEqual((await press("answer:id-NM-6", "let-go")).letGo, ["id-NM-6"]);
+});
+
+test("an approval shows its whole request and the conversation of the thread that asked", async () => {
+  const asked: WaitingItem = {
+    kind: "approve", id: "task:id-NM-6", projectId: "proj",
+    row: row("NM-6", { kind: "approval", defaultPick: null, request: "Every screen, in full.", askerThreadId: "thr_asker" }),
+  };
+  const { container, calls } = open({ page: "item", id: asked.id }, null, [asked]);
+  await settle();
+  assert.equal(container.querySelector("[data-chat]")?.getAttribute("data-chat"), "thr_asker");
+  assert.equal(container.querySelector("[data-markdown]")?.textContent, "Every screen, in full.");
+  act(() => dockAction(container, "open-thread")!.click());
+  assert.deepEqual(calls.threads, ["thr_asker"]);
+});
+
+test("a task with no asker recorded keeps its summary and offers no thread", async () => {
+  const { container } = open({ page: "item", id: "task:id-NM-1" });
+  await settle();
+  assert.equal(container.querySelector("[data-inbox-chat]"), null);
+  assert.equal(dockAction(container, "open-thread"), null);
+  assert.equal(container.querySelector("[data-markdown]")?.textContent, "Why it matters.");
+});
+
+test("Auto is a switch on the list, and what it answered in the last day is listed", async () => {
+  const now = 60_000;
+  const day = 24 * 60 * 60_000;
+  const { container, calls } = open({ page: "list", kind: null }, null, ITEMS, {
+    enabled: true,
+    recent: [
+      { at: now, title: "Count sheet export", answer: "CSV", threadId: "thr_a", taskKey: null },
+      { at: now - day, title: "Yesterday", answer: "Old", threadId: "thr_b", taskKey: null },
+    ],
+  });
+  await settle();
+  const toggle = container.querySelector<HTMLElement>("[role=switch]")!;
+  assert.equal(toggle.getAttribute("aria-checked"), "true");
+  await act(async () => toggle.click());
+  assert.deepEqual(calls.auto, [false]);
+  const picks = container.querySelector("[data-inbox-auto-picks]")!;
+  assert.match(picks.textContent ?? "", /Count sheet export.*CSV/);
+  assert.doesNotMatch(picks.textContent ?? "", /Yesterday/);
+  act(() => picks.querySelector("button")!.click());
+  assert.deepEqual(calls.threads, ["thr_a"]);
 });
