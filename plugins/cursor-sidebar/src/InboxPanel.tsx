@@ -3,12 +3,12 @@
  * navigation entry, and its breadcrumb in the title bar. This file is the
  * wiring to BB; the page itself is `InboxPage`, which knows nothing of the SDK.
  */
-import { useEffect, useMemo, useRef, useSyncExternalStore } from "react";
+import { useCallback, useEffect, useMemo, useRef, useSyncExternalStore } from "react";
 import { toast } from "sonner";
 import {
   experimental_usePluginId as usePluginId,
   experimental_useSidebarThreads as useSidebarThreads,
-  ThreadChat,
+  Markdown,
   useBbNavigate,
   useRpc,
   useSdk,
@@ -23,11 +23,13 @@ import { visibleInboxThreads } from "./inbox";
 import { firstAsk, INBOX_NARROW_QUERY, inboxRoutePath, itemLine, parseInboxRoute } from "./inbox-model";
 import { INBOX_PANEL } from "./inbox-open";
 import { rememberInboxItem } from "./inbox-return";
+import { InboxChat } from "./InboxChat";
 import { InboxPage, type InboxHost } from "./InboxPage";
 import { useMergeReady } from "./merge-ready";
 import { ProviderMark } from "./ProviderMark";
 import type { cursorSidebarRpcContract } from "./server";
 import { useDecisions } from "./useDecisions";
+import { useInboxAuto } from "./useInboxAuto";
 import { WAITING_LABEL, waitingCounts, waitingItems, type WaitingKind } from "./waiting";
 
 /** Threads the Inbox may list: not archived, and not a plugin's hidden helper. */
@@ -67,13 +69,12 @@ const subscribeOpenItem = (listener: () => void) => {
 };
 const readOpenItem = () => openItem;
 
-function InboxChat({ threadId }: { threadId: string }) {
-  return <ThreadChat threadId={threadId} variant="timeline" layout="contained" className="min-h-0 flex-1" />;
-}
-
 export function InboxPanel({ subPath }: PluginNavPanelProps) {
   const route = useMemo(() => parseInboxRoute(subPath), [subPath]);
   const { items, decisions, refetchMerge, threadsLoading, projects } = useInboxItems(route.page === "list");
+  // An answer Auto gave leaves the list now, not at the next poll.
+  const { refresh } = decisions;
+  const auto = useInboxAuto(useCallback(() => void refresh(true), [refresh]));
   useFindChromeMount("inboxPanels");
 
   const sdk = useSdk();
@@ -96,6 +97,7 @@ export function InboxPanel({ subPath }: PluginNavPanelProps) {
       // The same route Opsdesk links to.
       taskHref: (taskKey) => `/plugins/tasks/tasks/task/${encodeURIComponent(taskKey)}`,
       Chat: InboxChat,
+      Markdown,
       ProviderMark,
       projectName: (projectId) => live.current.projectNames.get(projectId) ?? null,
       asks: async (threadId) => firstAsk(await live.current.sdk.threads.interactions.list({ threadId })),
@@ -138,7 +140,7 @@ export function InboxPanel({ subPath }: PluginNavPanelProps) {
     return () => publishOpenItem(null);
   }, [kind, title]);
 
-  return <InboxPage route={route} items={items} decisions={decisions} threadsLoading={threadsLoading} host={host} />;
+  return <InboxPage route={route} items={items} decisions={decisions} auto={auto} threadsLoading={threadsLoading} host={host} />;
 }
 
 /** The count on the Inbox's navigation entry: what waits on you, red when something is overdue or broken. */

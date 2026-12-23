@@ -282,6 +282,10 @@ function replyDock(ask: Ask | null): DockSpec {
   return { primary: { id: "reply", label: "Reply", icon: "MessageSquare", form: REPLY_FORM }, secondary: [], quiet: [OPEN_THREAD] };
 }
 
+/** The asking thread first when it is known, then its task. */
+const taskWaysOut = (row: { askerThreadId: string | null }): DockAction[] =>
+  row.askerThreadId === null ? [ANSWERED_ELSEWHERE, OPEN_TASK] : [ANSWERED_ELSEWHERE, OPEN_THREAD, OPEN_TASK];
+
 /** `ask` is the run's pending interaction for a Reply item; null when there is none, or for any other kind. */
 export function dockFor(item: WaitingItem, ask: Ask | null = null): DockSpec {
   switch (item.kind) {
@@ -319,7 +323,7 @@ export function dockFor(item: WaitingItem, ask: Ask | null = null): DockSpec {
             form: { kind: "note", label: "Why you are declining (optional)", placeholder: "Why, and what would change your mind (optional)", submit: "Decline", required: false },
           },
         ],
-        quiet: [ANSWERED_ELSEWHERE, OPEN_TASK],
+        quiet: taskWaysOut(item.row),
       };
     case "decide": {
       const answer: DockAction = {
@@ -332,13 +336,13 @@ export function dockFor(item: WaitingItem, ask: Ask | null = null): DockSpec {
         return {
           primary: { id: "dismiss", label: "Keep the default", icon: "Check", hint: "It already went ahead with the default: keep that and clear this" },
           secondary: [answer],
-          quiet: [ANSWERED_ELSEWHERE, OPEN_TASK],
+          quiet: taskWaysOut(item.row),
         };
       }
       if (item.row.defaultPick !== null) {
-        return { primary: { id: "accept-default", label: "Accept default", icon: "Check" }, secondary: [answer], quiet: [ANSWERED_ELSEWHERE, OPEN_TASK] };
+        return { primary: { id: "accept-default", label: "Accept default", icon: "Check" }, secondary: [answer], quiet: taskWaysOut(item.row) };
       }
-      return { primary: { ...answer, label: "Answer" }, secondary: [], quiet: [ANSWERED_ELSEWHERE, OPEN_TASK] };
+      return { primary: { ...answer, label: "Answer" }, secondary: [], quiet: taskWaysOut(item.row) };
     }
     case "merge":
       return {

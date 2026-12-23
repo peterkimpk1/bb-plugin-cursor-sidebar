@@ -7,9 +7,11 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import type { AutoPick } from "./inbox-auto";
 import { InboxItem } from "./InboxItem";
 import { agoLabel, itemLine, sweepNotices, type Ask, type AskResolution, type InboxRoute, type MergeMethod, type Tone } from "./inbox-model";
 import type { Decisions } from "./useDecisions";
+import type { InboxAuto } from "./useInboxAuto";
 import { WAITING_KINDS, WAITING_LABEL, waitingCounts, type WaitingItem, type WaitingKind } from "./waiting";
 
 /** Everything the page needs from BB. */
@@ -22,6 +24,8 @@ export interface InboxHost {
   taskHref(taskKey: string): string;
   /** The run's conversation, read-only, filling the space it is given. */
   Chat: ComponentType<{ threadId: string }>;
+  /** Markdown as BB draws a chat message. */
+  Markdown: ComponentType<{ content: string; className?: string }>;
   ProviderMark: ComponentType<{ providerId: string; className?: string }>;
   projectName(projectId: string): string | null;
   /** The run's pending interaction, as the page understands it; null when it has none. */
@@ -40,12 +44,14 @@ export function InboxPage({
   route,
   items,
   decisions,
+  auto,
   threadsLoading,
   host,
 }: {
   route: InboxRoute;
   items: readonly WaitingItem[];
   decisions: Decisions;
+  auto: InboxAuto;
   /** BB's thread list has not arrived yet. */
   threadsLoading: boolean;
   host: InboxHost;
@@ -54,7 +60,7 @@ export function InboxPage({
   if (route.page === "item") {
     return <InboxItem id={route.id} items={items} decisions={decisions} settling={settling} host={host} />;
   }
-  return <InboxList kind={route.kind} items={items} decisions={decisions} settling={settling} host={host} />;
+  return <InboxList kind={route.kind} items={items} decisions={decisions} auto={auto} settling={settling} host={host} />;
 }
 
 const TONE_TEXT: Record<Tone, string> = {
@@ -76,12 +82,14 @@ function InboxList({
   kind,
   items,
   decisions,
+  auto,
   settling,
   host,
 }: {
   kind: WaitingKind | null;
   items: readonly WaitingItem[];
   decisions: Decisions;
+  auto: InboxAuto;
   settling: boolean;
   host: InboxHost;
 }) {
@@ -137,6 +145,7 @@ function InboxList({
               {counts.all === 0 ? (settling ? "Reading the Inbox…" : "Nothing waiting on you") : `${counts.all} waiting on you`}
             </h1>
             <p className="min-w-0 flex-1 truncate text-sm text-destructive">{counts.overdue > 0 ? `${counts.overdue} overdue` : ""}</p>
+            <AutoSwitch auto={auto} host={host} />
             <button
               type="button"
               aria-label="Refresh the Inbox"
@@ -187,6 +196,10 @@ function InboxList({
             </Notice>
           ))}
 
+          {auto.state?.enabled ? (
+            <Notice>Auto is on: it takes the first answer to questions and the default on decisions. Approvals, permissions and merges still wait for you.</Notice>
+          ) : null}
+
           {shown.length === 0 ? (
             <EmptyList kind={kind} settling={settling} onShowAll={() => host.go({ page: "list", kind: null })} />
           ) : (
@@ -206,9 +219,78 @@ function InboxList({
               </section>
             ))
           )}
+          {kind === null ? <AutoPicks picks={auto.state?.recent ?? []} now={now} host={host} /> : null}
         </div>
       </div>
     </div>
+  );
+}
+
+/** Off by default. Nothing shows until the server has said which it is. */
+function AutoSwitch({ auto, host }: { auto: InboxAuto; host: InboxHost }) {
+  const [saving, setSaving] = useState(false);
+  if (auto.state === null) return null;
+  const on = auto.state.enabled;
+  return (
+    <button
+      type="button"
+      role="switch"
+      aria-checked={on}
+      disabled={saving}
+      title="Take the first answer to questions, and the default on decisions, including those waiting now. Approvals, permissions and merges still wait for you."
+      onClick={() => {
+        setSaving(true);
+        void auto
+          .set(!on)
+          .catch((cause: unknown) => host.notify("warning", `Auto is still ${on ? "on" : "off"}`, cause instanceof Error ? cause.message : String(cause)))
+          .finally(() => setSaving(false));
+      }}
+      className="inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-2.5 text-sm font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-md:h-11"
+    >
+      Auto
+      <span aria-hidden="true" className={cn("flex h-4 w-7 items-center rounded-full p-0.5 transition-colors duration-150 ease-out motion-reduce:transition-none", on ? "bg-primary" : "bg-muted-foreground/40")}>
+        <span className={cn("size-3 rounded-full bg-background transition-transform duration-150 ease-out motion-reduce:transition-none", on && "translate-x-3")} />
+      </span>
+    </button>
+  );
+}
+
+const AUTO_PICKS_SHOWN_MS = 24 * 60 * 60_000;
+
+/** What Auto answered in the last day, so a pick made for you is never out of sight. */
+function AutoPicks({ picks, now, host }: { picks: readonly AutoPick[]; now: number; host: InboxHost }) {
+  const recent = picks.filter((pick) => now - pick.at < AUTO_PICKS_SHOWN_MS);
+  if (recent.length === 0) return null;
+  const row = "flex w-full items-baseline gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-md:py-3";
+  return (
+    <section aria-label="Answered by Auto" data-inbox-auto-picks="" className="pt-5">
+      <h2 className="px-3 pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Answered by Auto</h2>
+      <ul className="flex flex-col">
+        {recent.map((pick) => {
+          const content = (
+            <>
+              <span className="min-w-0 max-w-[50%] shrink-0 truncate font-medium">{pick.taskKey === null ? pick.title : `${pick.taskKey} ${pick.title}`}</span>
+              <span className="min-w-0 flex-1 truncate text-muted-foreground">{pick.answer}</span>
+              <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">{agoLabel(pick.at, now)}</span>
+            </>
+          );
+          const { taskKey, threadId } = pick;
+          return (
+            <li key={`${pick.at}:${taskKey ?? threadId}`}>
+              {taskKey !== null ? (
+                <a href={host.taskHref(taskKey)} className={row}>
+                  {content}
+                </a>
+              ) : (
+                <button type="button" className={row} onClick={() => threadId !== null && host.openThread(threadId)}>
+                  {content}
+                </button>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+    </section>
   );
 }
 

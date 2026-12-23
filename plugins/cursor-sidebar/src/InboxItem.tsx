@@ -67,6 +67,8 @@ export function InboxItem({
 
   // What the run is asking, for a Reply item with a pending interaction.
   const thread = item !== undefined && "thread" in item ? item.thread : null;
+  // An approval or a decision has no run of its own; the thread that asked holds its context.
+  const chatThreadId = thread?.id ?? (item?.kind === "approve" || item?.kind === "decide" ? item.row.askerThreadId : null);
   const asksAbout = item?.kind === "reply" && thread !== null && thread.hasPendingInteraction ? thread.id : null;
   const asksStamp = thread?.updatedAt ?? 0;
   const [askState, setAskState] = useState<AskState>({ status: "none" });
@@ -108,7 +110,7 @@ export function InboxItem({
         goTo(next ?? previous);
       };
       if (action.id === "open-thread") {
-        if (thread !== null) host.openThread(thread.id);
+        if (chatThreadId !== null) host.openThread(chatThreadId);
         return;
       }
       if (action.id === "open-pr") {
@@ -201,7 +203,7 @@ export function InboxItem({
         setBusy(false);
       }
     },
-    [ask, decisions, goTo, host, item, next, previous, thread],
+    [ask, chatThreadId, decisions, goTo, host, item, next, previous, thread],
   );
 
   // Enter takes the dock's main action; J and K (or the arrows) walk the queue; Escape steps back.
@@ -278,7 +280,7 @@ export function InboxItem({
   }
 
   const line = itemLine(item);
-  const hasChat = thread !== null;
+  const hasChat = chatThreadId !== null;
   const dockNote =
     askState.status === "loading"
       ? "Reading what it asked…"
@@ -318,8 +320,8 @@ export function InboxItem({
           </div>
         </div>
         {hasChat ? (
-          <section aria-label="The run’s conversation" className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-2" data-inbox-chat="">
-            <host.Chat threadId={thread.id} />
+          <section aria-label={thread === null ? "The asking thread’s conversation" : "The run’s conversation"} className="mx-auto flex min-h-0 w-full max-w-4xl flex-1 flex-col px-2" data-inbox-chat="">
+            <host.Chat threadId={chatThreadId} />
           </section>
         ) : null}
       </div>
@@ -573,9 +575,9 @@ function ItemContext({ item, askState, host }: { item: WaitingItem; askState: As
   const due = dueNote(row);
   return (
     <>
-      {row.summary ? (
+      {row.request || row.summary ? (
         <Panel label="The question">
-          <p className="whitespace-pre-wrap text-[15px] leading-7">{row.summary}</p>
+          <host.Markdown content={row.request || row.summary} className="text-[15px] leading-7" />
         </Panel>
       ) : null}
       {row.defaultPick !== null ? (

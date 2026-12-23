@@ -37,7 +37,7 @@ after(() => {
 
 function row(key: string): DecisionRow {
   return {
-    taskId: `id-${key}`, key, title: `Approve ${key}`, kind: "approval", summary: "Why it matters.",
+    taskId: `id-${key}`, key, title: `Approve ${key}`, kind: "approval", summary: "Why it matters.", request: "", askerThreadId: null,
     defaultPick: null, dueDate: null, isOverdue: false, hasDefaulted: false, parentKey: null, parentTitle: null,
   };
 }

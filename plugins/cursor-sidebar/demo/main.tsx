@@ -9,7 +9,7 @@ import { inboxRoutePath, itemLine, parseInboxRoute, type InboxRoute } from "../s
 import { InboxPage, type InboxHost } from "../src/InboxPage";
 import type { Decisions } from "../src/useDecisions";
 import { WAITING_LABEL, waitingCounts, type WaitingItem } from "../src/waiting";
-import { DEMO_ASKS, DEMO_CHAT, DEMO_ITEMS, DEMO_NOW, DEMO_PROJECTS } from "./fixtures";
+import { DEMO_ASKS, DEMO_AUTO_PICKS, DEMO_CHAT, DEMO_ITEMS, DEMO_NOW, DEMO_PROJECTS } from "./fixtures";
 
 const pause = (ms = 450) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -89,6 +89,10 @@ function Demo() {
     [],
   );
 
+  // The demo's switch only turns; nothing here answers by itself.
+  const [autoOn, setAutoOn] = useState(false);
+  const auto = { state: { enabled: autoOn, recent: DEMO_AUTO_PICKS }, set: async (enabled: boolean) => setAutoOn(enabled) };
+
   const host = useMemo<InboxHost>(() => {
     const settleThread = async (threadId: string) => {
       await pause();
@@ -100,6 +104,7 @@ function Demo() {
       openUrl: (url) => window.alert(`BB would open ${url} here.`),
       taskHref: (taskKey) => `#/task/${taskKey}`,
       Chat,
+      Markdown: ({ content, className }) => <p className={`whitespace-pre-wrap ${className ?? ""}`}>{content}</p>,
       ProviderMark,
       projectName: (projectId) => DEMO_PROJECTS[projectId] ?? null,
       asks: async (threadId) => {
@@ -161,7 +166,7 @@ function Demo() {
           )}
         </div>
         <div className="demo-page" data-bb-plugin="cursor-sidebar">
-          <InboxPage route={route} items={items} decisions={decisions} threadsLoading={false} host={host} />
+          <InboxPage route={route} items={items} decisions={decisions} auto={auto} threadsLoading={false} host={host} />
         </div>
       </main>
       <div className="demo-toasts" aria-live="polite">

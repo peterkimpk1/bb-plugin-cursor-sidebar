@@ -14,6 +14,7 @@ import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
   CLOUD_HOSTS_CHANNEL,
+  INBOX_AUTO_CHANNEL,
   PROJECT_ICON_CHANNEL,
   SIDEBAR_VIEW_CHANNEL,
   THREAD_ORDER_CHANNEL,
@@ -23,6 +24,7 @@ import { createCloudHostWatcher } from "./cloud-hosts";
 import { registerIconCli } from "./icon-cli";
 import { coerceSidebarView } from "./sidebar-view";
 import { answerResultSchema, createDecisionsBridge, decisionAnswerSchema, decisionsResultSchema, sweepResultSchema } from "./decisions-bridge";
+import { AUTO_OFF, createInboxAuto, inboxAutoSchema, type InboxAutoState } from "./inbox-auto";
 import { BOTS_PLUGIN_ID, DISCORD_PLUGIN_ID, GITHUB_PR_STATUS_PLUGIN_ID } from "./owner-plugins";
 import { createTaskSearch, findTasksResultSchema } from "./task-search";
 import { createThreadRunReader } from "./thread-runs-reader";
@@ -63,6 +65,11 @@ const migrations = [
      project_id  TEXT PRIMARY KEY,
      icon        TEXT NOT NULL,
      updated_at  INTEGER
+   )`,
+  `CREATE TABLE IF NOT EXISTS inbox_auto (
+     id          INTEGER PRIMARY KEY CHECK (id = 1),
+     json        TEXT NOT NULL,
+     updated_at  INTEGER NOT NULL
    )`,
 ];
 
@@ -379,6 +386,15 @@ export const cursorSidebarRpcContract = defineRpcContract({
     input: z.object({ view: sidebarViewSchema }),
     output: z.object({ view: sidebarViewSchema }),
   },
+  /** Whether the Inbox takes the first answer by itself, and what it took lately. */
+  inboxAuto: {
+    input: z.object({}),
+    output: inboxAutoSchema,
+  },
+  setInboxAuto: {
+    input: z.object({ enabled: z.boolean() }).strict(),
+    output: inboxAutoSchema,
+  },
   listThreadOrders: {
     input: z.object({}),
     output: z.object({
@@ -511,6 +527,32 @@ export default function plugin(bb: BbPluginApi) {
     ).run(JSON.stringify(view), Date.now());
   };
 
+  const readInboxAuto = (): InboxAutoState => {
+    const row = db.prepare(`SELECT json FROM inbox_auto WHERE id = 1`).get() as { json: string } | undefined;
+    if (row === undefined) return AUTO_OFF;
+    try {
+      return inboxAutoSchema.parse(JSON.parse(row.json));
+    } catch {
+      // Unreadable means off: it must never answer on a guess.
+      return AUTO_OFF;
+    }
+  };
+  const inboxAuto = createInboxAuto({
+    sdk: bb.sdk,
+    decisions,
+    read: readInboxAuto,
+    write: (state) => {
+      db.prepare(
+        `INSERT INTO inbox_auto (id, json, updated_at) VALUES (1, ?, ?)
+         ON CONFLICT(id) DO UPDATE SET json = excluded.json, updated_at = excluded.updated_at`,
+      ).run(JSON.stringify(state), Date.now());
+    },
+    changed: () => bb.realtime.publish(INBOX_AUTO_CHANNEL, {}),
+    warn: (message) => bb.log.warn(message),
+  });
+  bb.events.on("interaction.pending", ({ thread, interaction }) => inboxAuto.onInteraction(thread, interaction));
+  bb.background.schedule("inbox-auto", "* * * * *", () => inboxAuto.sweep());
+
   const readOrders = () => {
     const rows = db
       .prepare(`SELECT scope, thread_id FROM thread_order ORDER BY scope, position`)
@@ -632,6 +674,12 @@ export default function plugin(bb: BbPluginApi) {
       writeSidebarView(view);
       bb.realtime.publish(SIDEBAR_VIEW_CHANNEL, {});
       return { view };
+    },
+    inboxAuto() {
+      return inboxAuto.state();
+    },
+    setInboxAuto({ enabled }) {
+      return inboxAuto.set(enabled);
     },
     async listThreadOrders() {
       return { orders: readOrders() };

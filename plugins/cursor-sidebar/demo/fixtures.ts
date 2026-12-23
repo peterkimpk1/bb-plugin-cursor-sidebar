@@ -1,5 +1,6 @@
 // Synthetic Inbox items for the demo: one of every kind the dock answers.
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
+import type { AutoPick } from "../src/inbox-auto";
 import type { Ask } from "../src/inbox-model";
 import type { MergeReady } from "../src/merge-ready";
 import type { DecisionRow } from "../src/server";
@@ -29,7 +30,7 @@ function thread(id: string, title: string, minutesAgo: number, overrides: Partia
 
 function row(key: string, title: string, overrides: Partial<DecisionRow> = {}): DecisionRow {
   return {
-    taskId: `id-${key}`, key, title, kind: "decision", summary: "", defaultPick: null, dueDate: null,
+    taskId: `id-${key}`, key, title, kind: "decision", summary: "", request: "", askerThreadId: null, defaultPick: null, dueDate: null,
     isOverdue: false, hasDefaulted: false, parentKey: null, parentTitle: null,
     ...overrides,
   };
@@ -70,7 +71,7 @@ export const DEMO_ITEMS: WaitingItem[] = [
   {
     kind: "approve", id: "task:id-OPS-314", projectId: "proj-ledger",
     row: row("OPS-314", "Confirm the year-end count: sites, staff and time", {
-      kind: "approval", dueDate: "2026-12-11", isOverdue: true,
+      kind: "approval", dueDate: "2026-12-11", isOverdue: true, askerThreadId: "thr_count",
       summary: "The year-end count needs three sites, six counters and a four-hour freeze on receiving. Approving books the staff and sends the freeze notice to each site lead.",
       parentKey: "OPS-300", parentTitle: "Year-end inventory close",
     }),
@@ -117,7 +118,17 @@ export const DEMO_ASKS: Record<string, Ask> = {
   },
 };
 
+export const DEMO_AUTO_PICKS: AutoPick[] = [
+  { at: DEMO_NOW - 12 * 60_000, title: "Tidy the restock toolbar", answer: "Keep one row", threadId: "thr_restock", taskKey: null },
+  { at: DEMO_NOW - 95 * 60_000, title: "Round counts to whole units?", answer: "Yes, round down", threadId: null, taskKey: "OPS-398" },
+];
+
 export const DEMO_CHAT: Record<string, { who: "you" | "agent"; text: string }[]> = {
+  thr_count: [
+    { who: "you", text: "Plan the year-end count for all three sites." },
+    { who: "agent", text: "The North site can only close receiving before noon, so the freeze runs 8 to 12 everywhere. Six counters cover it with one spare." },
+    { who: "agent", text: "Staff and notices are drafted. I need your approval before I book anyone or tell the site leads." },
+  ],
   thr_publish: [
     { who: "you", text: "Cut the usage tracker 0.2 release once the popover fix is in." },
     { who: "agent", text: "The popover fix is merged and the changelog is written. All 58 tests pass on the release branch." },

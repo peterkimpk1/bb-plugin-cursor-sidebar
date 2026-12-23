@@ -22,6 +22,10 @@ export const decisionRowSchema = z.object({
   title: z.string(),
   kind: z.enum(["decision", "approval"]).catch("decision"),
   summary: z.string().catch(""),
+  /** The whole request; empty from an Opsdesk that sends only the summary. */
+  request: z.string().catch(""),
+  /** The thread that asked; null when the task names none, or Opsdesk is too old to say. */
+  askerThreadId: z.string().nullable().catch(null),
   defaultPick: z.string().nullable().catch(null),
   dueDate: z.string().nullable().catch(null),
   isOverdue: z.boolean().catch(false),
