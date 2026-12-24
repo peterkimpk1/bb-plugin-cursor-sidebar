@@ -90,8 +90,8 @@ function Demo() {
   );
 
   // The demo's switch only turns; nothing here answers by itself.
-  const [autoOn, setAutoOn] = useState(false);
-  const auto = { state: { enabled: autoOn, recent: DEMO_AUTO_PICKS }, set: async (enabled: boolean) => setAutoOn(enabled) };
+  const [autoState, setAutoState] = useState({ enabled: false, approvals: false, recent: DEMO_AUTO_PICKS });
+  const auto = { state: autoState, set: async (change: { enabled?: boolean; approvals?: boolean }) => setAutoState((current) => ({ ...current, ...change })) };
 
   const host = useMemo<InboxHost>(() => {
     const settleThread = async (threadId: string) => {

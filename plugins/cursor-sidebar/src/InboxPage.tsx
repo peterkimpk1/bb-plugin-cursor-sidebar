@@ -145,7 +145,16 @@ function InboxList({
               {counts.all === 0 ? (settling ? "Reading the Inbox…" : "Nothing waiting on you") : `${counts.all} waiting on you`}
             </h1>
             <p className="min-w-0 flex-1 truncate text-sm text-destructive">{counts.overdue > 0 ? `${counts.overdue} overdue` : ""}</p>
-            <AutoSwitch auto={auto} host={host} />
+            {/* Nothing shows until the server has said which it is. */}
+            {auto.state === null ? null : (
+              <Switch
+                label="Auto"
+                on={auto.state.enabled}
+                onChange={(enabled) => auto.set({ enabled })}
+                host={host}
+                title="Take the first answer to questions, and the default on decisions, including those waiting now. Taste sign-offs always wait for you."
+              />
+            )}
             <button
               type="button"
               aria-label="Refresh the Inbox"
@@ -197,7 +206,7 @@ function InboxList({
           ))}
 
           {auto.state?.enabled ? (
-            <Notice>Auto is on: it takes the first answer to questions and the default on decisions. Approvals, permissions and merges still wait for you.</Notice>
+            <AutoNotice approvals={auto.state.approvals} onApprovals={(approvals) => auto.set({ approvals })} host={host} />
           ) : null}
 
           {shown.length === 0 ? (
@@ -226,32 +235,45 @@ function InboxList({
   );
 }
 
-/** Off by default. Nothing shows until the server has said which it is. */
-function AutoSwitch({ auto, host }: { auto: InboxAuto; host: InboxHost }) {
+/** A labelled switch that saves on press and says so when it could not. */
+function Switch({ label, on, title, onChange, host }: { label: string; on: boolean; title?: string; onChange: (on: boolean) => Promise<void>; host: InboxHost }) {
   const [saving, setSaving] = useState(false);
-  if (auto.state === null) return null;
-  const on = auto.state.enabled;
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
       disabled={saving}
-      title="Take the first answer to questions, and the default on decisions, including those waiting now. Approvals, permissions and merges still wait for you."
+      title={title}
       onClick={() => {
         setSaving(true);
-        void auto
-          .set(!on)
-          .catch((cause: unknown) => host.notify("warning", `Auto is still ${on ? "on" : "off"}`, cause instanceof Error ? cause.message : String(cause)))
+        void onChange(!on)
+          .catch((cause: unknown) => host.notify("warning", `“${label}” is still ${on ? "on" : "off"}`, cause instanceof Error ? cause.message : String(cause)))
           .finally(() => setSaving(false));
       }}
-      className="inline-flex h-8 shrink-0 items-center gap-2 rounded-full px-2.5 text-sm font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-md:h-11"
+      className="inline-flex min-h-8 shrink-0 items-center gap-2 rounded-full px-2.5 text-left text-sm font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-md:min-h-11 max-md:shrink"
     >
-      Auto
-      <span aria-hidden="true" className={cn("flex h-4 w-7 items-center rounded-full p-0.5 transition-colors duration-150 ease-out motion-reduce:transition-none", on ? "bg-primary" : "bg-muted-foreground/40")}>
+      {label}
+      <span aria-hidden="true" className={cn("flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150 ease-out motion-reduce:transition-none", on ? "bg-primary" : "bg-muted-foreground/40")}>
         <span className={cn("size-3 rounded-full bg-background transition-transform duration-150 ease-out motion-reduce:transition-none", on && "translate-x-3")} />
       </span>
     </button>
+  );
+}
+
+/** What Auto takes now, and the switch that widens it to approvals. */
+function AutoNotice({ approvals, onApprovals, host }: { approvals: boolean; onApprovals: (on: boolean) => Promise<void>; host: InboxHost }) {
+  return (
+    <div role="status" data-inbox-auto-notice="" className="mt-4 flex items-center gap-x-4 gap-y-1 rounded-lg border border-border bg-muted/50 py-2 pl-3 pr-1.5 text-sm text-muted-foreground max-md:flex-col max-md:items-start max-md:pr-3">
+      <p className="min-w-0 flex-1">
+        {approvals
+          ? "Auto answers questions, takes defaults and approves. Waiting for you: taste sign-offs, commands, permissions, merges, and approvals whose title mentions money, credentials, messages, deleting or publishing."
+          : "Auto answers questions and takes the default on decisions. Approvals, commands, permissions and merges wait for you."}
+      </p>
+      <div className="max-md:-ml-2.5">
+        <Switch label="Approve all but taste" on={approvals} onChange={onApprovals} host={host} title="Also approve approvals, including those waiting now. Taste sign-offs always wait for you." />
+      </div>
+    </div>
   );
 }
 

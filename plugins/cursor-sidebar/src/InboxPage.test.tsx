@@ -92,7 +92,7 @@ interface Calls {
   closed: { taskId: string; note: string }[];
   letGo: string[];
   swept: number;
-  auto: boolean[];
+  auto: { enabled?: boolean; approvals?: boolean }[];
   threads: string[];
 }
 
@@ -146,9 +146,9 @@ function harness(ask: Ask | null = null) {
   return { calls, decisions, host, sweep };
 }
 
-function open(route: InboxRoute, ask: Ask | null = null, items: readonly WaitingItem[] = ITEMS, state: InboxAutoState | null = { enabled: false, recent: [] }) {
+function open(route: InboxRoute, ask: Ask | null = null, items: readonly WaitingItem[] = ITEMS, state: InboxAutoState | null = { enabled: false, approvals: false, recent: [] }) {
   const kit = harness(ask);
-  const auto = { state, set: async (enabled: boolean) => void kit.calls.auto.push(enabled) };
+  const auto = { state, set: async (change: { enabled?: boolean; approvals?: boolean }) => void kit.calls.auto.push(change) };
   const view = render(<InboxPage route={route} items={items} decisions={kit.decisions} auto={auto} threadsLoading={false} host={kit.host} />);
   return { ...kit, ...view };
 }
@@ -377,16 +377,18 @@ test("Auto is a switch on the list, and what it answered in the last day is list
   const day = 24 * 60 * 60_000;
   const { container, calls } = open({ page: "list", kind: null }, null, ITEMS, {
     enabled: true,
+    approvals: false,
     recent: [
       { at: now, title: "Count sheet export", answer: "CSV", threadId: "thr_a", taskKey: null },
       { at: now - day, title: "Yesterday", answer: "Old", threadId: "thr_b", taskKey: null },
     ],
   });
   await settle();
-  const toggle = container.querySelector<HTMLElement>("[role=switch]")!;
-  assert.equal(toggle.getAttribute("aria-checked"), "true");
-  await act(async () => toggle.click());
-  assert.deepEqual(calls.auto, [false]);
+  const [toggle, approvals] = [...container.querySelectorAll<HTMLElement>("[role=switch]")];
+  assert.deepEqual([toggle, approvals].map((each) => [each!.textContent, each!.getAttribute("aria-checked")]), [["Auto", "true"], ["Approve all but taste", "false"]]);
+  await act(async () => toggle!.click());
+  await act(async () => approvals!.click());
+  assert.deepEqual(calls.auto, [{ enabled: false }, { approvals: true }]);
   const picks = container.querySelector("[data-inbox-auto-picks]")!;
   assert.match(picks.textContent ?? "", /Count sheet export.*CSV/);
   assert.doesNotMatch(picks.textContent ?? "", /Yesterday/);

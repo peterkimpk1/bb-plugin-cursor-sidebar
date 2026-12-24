@@ -392,7 +392,7 @@ export const cursorSidebarRpcContract = defineRpcContract({
     output: inboxAutoSchema,
   },
   setInboxAuto: {
-    input: z.object({ enabled: z.boolean() }).strict(),
+    input: z.object({ enabled: z.boolean().optional(), approvals: z.boolean().optional() }).strict(),
     output: inboxAutoSchema,
   },
   listThreadOrders: {
@@ -678,8 +678,8 @@ export default function plugin(bb: BbPluginApi) {
     inboxAuto() {
       return inboxAuto.state();
     },
-    setInboxAuto({ enabled }) {
-      return inboxAuto.set(enabled);
+    setInboxAuto(change) {
+      return inboxAuto.set(change);
     },
     async listThreadOrders() {
       return { orders: readOrders() };

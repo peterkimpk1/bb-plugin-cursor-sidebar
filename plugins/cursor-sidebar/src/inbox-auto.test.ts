@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AUTO_NOTE, AUTO_OFF, createInboxAuto, firstAnswer, type InboxAutoState } from "./inbox-auto";
+import { AUTO_APPROVED_NOTE, AUTO_NOTE, AUTO_OFF, inboxAutoSchema, createInboxAuto, firstAnswer, type InboxAutoState } from "./inbox-auto";
 
 const option = (label: string) => ({ label, value: `v:${label}` });
 const question = (id: string, labels: string[], overrides: object = {}) => ({
@@ -17,10 +17,10 @@ const row = (key: string, overrides: object = {}) => ({
   defaultPick: "Ship it", dueDate: null, isOverdue: false, hasDefaulted: false, parentKey: null, parentTitle: null, ...overrides,
 });
 
-function kit({ enabled = true, threads = [], waiting = {}, rows = [], fail = false }: {
-  enabled?: boolean; threads?: object[]; waiting?: Record<string, object[]>; rows?: object[]; fail?: boolean;
+function kit({ enabled = true, approvals = false, threads = [], waiting = {}, rows = [], fail = false }: {
+  enabled?: boolean; approvals?: boolean; threads?: object[]; waiting?: Record<string, object[]>; rows?: object[]; fail?: boolean;
 } = {}) {
-  let state: InboxAutoState = { ...AUTO_OFF, enabled };
+  let state: InboxAutoState = { ...AUTO_OFF, enabled, approvals };
   const resolved: { threadId: string; interactionId: string; resolution: unknown }[] = [];
   const answered: { taskId: string; answer: { kind: string; note?: string } }[] = [];
   const warned: string[] = [];
@@ -123,10 +123,51 @@ test("an answer that fails is not retried: it stays in the Inbox", async () => {
 
 test("turning Auto on takes what already waits; turning it off stops it", async () => {
   const { auto, resolved } = kit({ enabled: false, threads: [thread("a")], waiting: { a: [asks("int-1", question("q", ["Yes"]))] } });
-  assert.equal(auto.set(true).enabled, true);
+  assert.equal(auto.set({ enabled: true }).enabled, true);
   await auto.sweep();
   assert.equal(resolved.length, 1);
-  auto.set(false);
+  auto.set({ enabled: false });
   await auto.onInteraction(thread("b"), asks("int-9", question("q", ["Yes"])));
   assert.equal(resolved.length, 1);
+});
+
+test("with approvals on, Auto approves and says nobody read it; taste sign-offs and reserved ones wait", async () => {
+  const approval = (key: string, title: string, overrides: object = {}) => row(key, { kind: "approval", defaultPick: null, title, ...overrides });
+  const { auto, answered, state } = kit({
+    approvals: true,
+    rows: [
+      approval("NM-1", "Approve one more review for PR #12"),
+      approval("NM-2", "Decision: Checkbox, sign off on the look? (PR #5272)"),
+      approval("NM-3", "Approve the team update"),
+      approval("NM-4", "Choose the recovery path"),
+      approval("NM-5", "Approve the rollout", { request: "Why it matters.\n\nOwner words: required" }),
+    ],
+  });
+  await auto.sweep();
+  assert.deepEqual(answered, [{ projectId: "proj", taskId: "id-NM-1", answer: { kind: "approve", note: AUTO_APPROVED_NOTE } }] as never);
+  assert.equal(state().recent[0]?.answer, "Approved");
+});
+
+test("the approvals switch does nothing while Auto is off, and turning it on takes what waits", async () => {
+  const rows = [row("NM-1", { kind: "approval", defaultPick: null, title: "Approve one more review" })];
+  const { auto, answered } = kit({ enabled: false, rows });
+  auto.set({ approvals: true });
+  await auto.sweep();
+  assert.equal(answered.length, 0);
+  assert.deepEqual(auto.set({ enabled: true }), { ...AUTO_OFF, enabled: true, approvals: true });
+  await auto.sweep();
+  assert.equal(answered.length, 1);
+});
+
+test("a taste sign-off asked as a question or a decision waits, and so does any question of a run with one open", async () => {
+  const taste = row("NM-1", { kind: "approval", defaultPick: null, title: "Checkbox, sign off on the look?", askerThreadId: "b" });
+  const { auto, resolved, answered } = kit({ approvals: true, rows: [taste, row("NM-2", { title: "Sign off on the new page?" })] });
+  await auto.onInteraction(thread("a"), asks("int-1", question("q", ["Yes"], { prompt: "Do you sign off on the design?" })));
+  await auto.onInteraction(thread("b"), asks("int-2", question("q", ["Build it"])));
+  await auto.sweep();
+  assert.deepEqual([resolved, answered], [[], []]);
+});
+
+test("a state saved before the approvals switch existed reads as off", () => {
+  assert.equal(inboxAutoSchema.parse({ enabled: true, recent: [] }).approvals, false);
 });

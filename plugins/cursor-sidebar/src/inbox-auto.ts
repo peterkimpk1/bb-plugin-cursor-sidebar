@@ -3,14 +3,16 @@
  * the server, so it works with no BB window open and answers each ask once.
  *
  * What it takes: the first option of every question a run asks, and the
- * default of a decision that names one. What it never touches: approvals,
- * commands and permissions a run asks for, merges, failed runs, and any ask
- * with no first answer to take. The run is always told the pick was automatic,
- * so it is never read as the owner's own words.
+ * default of a decision that names one. With `approvals` on it also approves
+ * what `reservedApproval` lets through. What it never touches: taste
+ * sign-offs in any form, commands and permissions a run asks for, merges,
+ * failed runs, and any ask with no first answer to take. The run is always
+ * told the pick was automatic, so it is never read as the owner's own words.
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import type { DecisionAnswer, DecisionsResult } from "./decisions-bridge";
+import type { DecisionAnswer, DecisionRow, DecisionsResult } from "./decisions-bridge";
+import { asksForTaste, reservedApproval } from "./inbox-auto-rules";
 import { toAsk, type AskResolution } from "./inbox-model";
 
 export const autoPickSchema = z.object({
@@ -25,24 +27,31 @@ export type AutoPick = z.infer<typeof autoPickSchema>;
 
 export const inboxAutoSchema = z.object({
   enabled: z.boolean(),
+  /** Also approve, except taste sign-offs and what is kept for the owner's own words. Only counts while enabled. */
+  approvals: z.boolean().default(false),
   /** What it answered lately, newest first. */
   recent: z.array(autoPickSchema),
 });
 export type InboxAutoState = z.infer<typeof inboxAutoSchema>;
 
-export const AUTO_OFF: InboxAutoState = { enabled: false, recent: [] };
+export const AUTO_OFF: InboxAutoState = { enabled: false, approvals: false, recent: [] };
 const RECENT_LIMIT = 20;
 
 export const AUTO_NOTE =
   "(Picked automatically: the owner's Inbox is set to take the first answer. This is not the owner's own words, so it does not authorize anything that needs their explicit approval; file an approval task for that.)";
 
+export const AUTO_APPROVED_NOTE =
+  "Approved automatically: the owner's Inbox is set to approve everything except taste sign-offs, and nobody read this one. It covers only what this task asks. It does not cover credentials, payments, emails or posts to people, deleting production data, force-pushes or publishing. If this needs one of those, file a new approval with the line `Owner words: required`.";
+
 /**
  * The first answer to a run's question, or null when Auto must leave it. Every
  * question needs an option to take and room for the note that says who picked.
+ * A taste sign-off asked as a question waits like any other.
  */
 export function firstAnswer(interaction: unknown): { askId: string; resolution: AskResolution; answer: string } | null {
   const ask = toAsk(interaction);
   if (ask === null || ask.kind !== "question") return null;
+  if (asksForTaste(ask.questions.flatMap((question) => [question.prompt, ...question.options.map((option) => option.label)]))) return null;
   const answers: Record<string, { selected: string[]; freeText: string }> = {};
   const labels: string[] = [];
   for (const question of ask.questions) {
@@ -103,10 +112,17 @@ export function createInboxAuto({
     changed();
   };
 
+  /** A thread with an open taste sign-off often asks about it in its own questions too, in any words. */
+  const awaitsTaste = async (threadId: string): Promise<boolean> => {
+    // Read fresh: the sign-off is often filed moments before the question.
+    const { projects } = await decisions.list(true);
+    return projects.some(({ rows }) => rows.some((row) => row.askerThreadId === threadId && row.kind === "approval" && reservedApproval(row) === "taste"));
+  };
+
   const onInteraction = async (thread: AskingThread, interaction: unknown) => {
-    if (!inInbox(thread)) return;
+    if (!read().enabled || !inInbox(thread)) return;
     const first = firstAnswer(interaction);
-    if (first === null) return;
+    if (first === null || (await awaitsTaste(thread.id))) return;
     const title = thread.title?.trim() || thread.titleFallback?.trim() || "Untitled thread";
     await take(first.askId, { title, answer: first.answer, threadId: thread.id, taskKey: null }, () =>
       sdk.threads.interactions.resolve({ threadId: thread.id, interactionId: first.askId, resolution: first.resolution }),
@@ -120,17 +136,25 @@ export function createInboxAuto({
     }
   };
 
+  const answer = (projectId: string, row: DecisionRow, said: string, given: DecisionAnswer) =>
+    take(row.taskId, { title: row.title, answer: said, threadId: row.askerThreadId, taskKey: row.key }, async () => {
+      const result = await decisions.answer({ projectId, taskId: row.taskId, answer: given });
+      if (!result.ok) throw new Error(result.error ?? "Opsdesk did not record the answer.");
+    });
+
   const sweepDecisions = async () => {
     const { projects } = await decisions.list(true);
     for (const { projectId, rows } of projects) {
       for (const row of rows) {
+        if (row.kind === "approval") {
+          if (!read().approvals || reservedApproval(row) !== null) continue;
+          await answer(projectId, row, "Approved", { kind: "approve", note: AUTO_APPROVED_NOTE });
+          continue;
+        }
         // One that already went ahead with its default has nothing left to take.
-        if (row.kind !== "decision" || row.defaultPick === null || row.hasDefaulted) continue;
+        if (row.defaultPick === null || row.hasDefaulted || asksForTaste([row.title, row.request])) continue;
         const note = `${row.defaultPick} (the default, taken automatically: the owner's Inbox is set to take the first answer)`;
-        await take(row.taskId, { title: row.title, answer: row.defaultPick, threadId: row.askerThreadId, taskKey: row.key }, async () => {
-          const result = await decisions.answer({ projectId, taskId: row.taskId, answer: { kind: "answer", note: note.slice(0, 4000) } });
-          if (!result.ok) throw new Error(result.error ?? "Opsdesk did not record the answer.");
-        });
+        await answer(projectId, row, row.defaultPick, { kind: "answer", note: note.slice(0, 4000) });
       }
     }
   };
@@ -154,13 +178,14 @@ export function createInboxAuto({
       if (read().enabled) await onInteraction(thread, interaction);
     },
     sweep,
-    /** Turning it on also takes what already waits, in the background. */
-    set(enabled: boolean): InboxAutoState {
-      const state = { ...read(), enabled };
+    /** Turning either on also takes what already waits, in the background. */
+    set(change: { enabled?: boolean | undefined; approvals?: boolean | undefined }): InboxAutoState {
+      const was = read();
+      const state = { ...was, enabled: change.enabled ?? was.enabled, approvals: change.approvals ?? was.approvals };
       write(state);
       tried.clear();
       changed();
-      if (enabled) void sweep();
+      if (state.enabled) void sweep();
       return state;
     },
   };
