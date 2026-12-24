@@ -7,7 +7,7 @@
 import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import type { AutoPick } from "./inbox-auto";
+import type { AutoPick, InboxAutoChange, InboxAutoState } from "./inbox-auto";
 import { InboxItem } from "./InboxItem";
 import { agoLabel, itemLine, sweepNotices, type Ask, type AskResolution, type InboxRoute, type MergeMethod, type Tone } from "./inbox-model";
 import type { Decisions } from "./useDecisions";
@@ -152,7 +152,7 @@ function InboxList({
                 on={auto.state.enabled}
                 onChange={(enabled) => auto.set({ enabled })}
                 host={host}
-                title="Take the first answer to questions, and the default on decisions, including those waiting now. Taste sign-offs always wait for you."
+                title="Take the default on decisions and the first answer to questions, including those waiting now. Taste sign-offs always wait for you."
               />
             )}
             <button
@@ -206,7 +206,7 @@ function InboxList({
           ))}
 
           {auto.state?.enabled ? (
-            <AutoNotice approvals={auto.state.approvals} onApprovals={(approvals) => auto.set({ approvals })} host={host} />
+            <AutoNotice state={auto.state} set={auto.set} host={host} />
           ) : null}
 
           {shown.length === 0 ? (
@@ -261,21 +261,32 @@ function Switch({ label, on, title, onChange, host }: { label: string; on: boole
   );
 }
 
-/** What Auto takes now, and the switch that widens it to approvals. */
-function AutoNotice({ approvals, onApprovals, host }: { approvals: boolean; onApprovals: (on: boolean) => Promise<void>; host: InboxHost }) {
+/** What Auto takes now, and the switches that narrow or widen it. */
+function AutoNotice({ state, set, host }: { state: InboxAutoState; set: (change: InboxAutoChange) => Promise<void>; host: InboxHost }) {
+  const { questions, approvals } = state;
+  const takes = ["takes the default on decisions", ...(questions ? ["picks the first option of multiple-choice questions"] : []), ...(approvals ? ["approves"] : [])];
+  const waits = [
+    ...(questions ? [] : ["multiple-choice questions"]),
+    "taste sign-offs",
+    "commands",
+    "permissions",
+    "merges",
+    approvals ? "approvals whose title mentions money, credentials, messages, deleting or publishing" : "approvals",
+  ];
   return (
     <div role="status" data-inbox-auto-notice="" className="mt-4 flex items-center gap-x-4 gap-y-1 rounded-lg border border-border bg-muted/50 py-2 pl-3 pr-1.5 text-sm text-muted-foreground max-md:flex-col max-md:items-start max-md:pr-3">
       <p className="min-w-0 flex-1">
-        {approvals
-          ? "Auto answers questions, takes defaults and approves. Waiting for you: taste sign-offs, commands, permissions, merges, and approvals whose title mentions money, credentials, messages, deleting or publishing."
-          : "Auto answers questions and takes the default on decisions. Approvals, commands, permissions and merges wait for you."}
+        {`Auto ${LISTED.format(takes)}. Waiting for you: ${LISTED.format(waits)}.`}
       </p>
-      <div className="max-md:-ml-2.5">
-        <Switch label="Approve all but taste" on={approvals} onChange={onApprovals} host={host} title="Also approve approvals, including those waiting now. Taste sign-offs always wait for you." />
+      <div className="flex shrink-0 flex-col items-end max-md:-ml-2.5 max-md:items-start">
+        <Switch label="Answer multiple choice" on={questions} onChange={(on) => set({ questions: on })} host={host} title="Pick the first option when a run asks a multiple-choice question. Turn it off while you work with a run yourself." />
+        <Switch label="Approve all but taste" on={approvals} onChange={(on) => set({ approvals: on })} host={host} title="Also approve approvals, including those waiting now. Taste sign-offs always wait for you." />
       </div>
     </div>
   );
 }
+
+const LISTED = new Intl.ListFormat("en", { type: "conjunction" });
 
 const AUTO_PICKS_SHOWN_MS = 24 * 60 * 60_000;
 

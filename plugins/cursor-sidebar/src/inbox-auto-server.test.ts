@@ -47,7 +47,7 @@ test("the plugin server saves the switch, answers a new question from its event,
   const thread = makeThreadResponse({ id: "thr_a", title: "Count sheet export" });
   const ask = (id: string) => harness.emitThreadEvent("interaction.pending", { thread, interaction: interaction(id) } as never);
 
-  assert.deepEqual(await harness.callRpc("inboxAuto", {}), { enabled: false, approvals: false, recent: [] });
+  assert.deepEqual(await harness.callRpc("inboxAuto", {}), { enabled: false, questions: true, approvals: false, recent: [] });
   await ask("int-1");
   await harness.runSchedule("inbox-auto");
   assert.deepEqual([resolved, answered], [[], []], "off by default");

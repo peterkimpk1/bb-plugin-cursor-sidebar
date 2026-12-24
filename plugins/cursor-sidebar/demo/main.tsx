@@ -6,6 +6,7 @@ import { useEffect, useMemo, useRef, useState } from "react";
 import { createRoot } from "react-dom/client";
 import { Icon } from "../components/ui/icon";
 import { inboxRoutePath, itemLine, parseInboxRoute, type InboxRoute } from "../src/inbox-model";
+import type { InboxAutoChange } from "../src/inbox-auto";
 import { InboxPage, type InboxHost } from "../src/InboxPage";
 import type { Decisions } from "../src/useDecisions";
 import { WAITING_LABEL, waitingCounts, type WaitingItem } from "../src/waiting";
@@ -90,8 +91,8 @@ function Demo() {
   );
 
   // The demo's switch only turns; nothing here answers by itself.
-  const [autoState, setAutoState] = useState({ enabled: false, approvals: false, recent: DEMO_AUTO_PICKS });
-  const auto = { state: autoState, set: async (change: { enabled?: boolean; approvals?: boolean }) => setAutoState((current) => ({ ...current, ...change })) };
+  const [autoState, setAutoState] = useState({ enabled: false, questions: true, approvals: false, recent: DEMO_AUTO_PICKS });
+  const auto = { state: autoState, set: async (change: InboxAutoChange) => setAutoState((current) => ({ ...current, ...change })) };
 
   const host = useMemo<InboxHost>(() => {
     const settleThread = async (threadId: string) => {

@@ -2,8 +2,8 @@
  * Auto: while it is on, the Inbox takes the first answer for you. It runs on
  * the server, so it works with no BB window open and answers each ask once.
  *
- * What it takes: the first option of every question a run asks, and the
- * default of a decision that names one. With `approvals` on it also approves
+ * What it takes: the default of a decision that names one and, unless
+ * `questions` is off, the first option of every question a run asks. With `approvals` on it also approves
  * what `reservedApproval` lets through. What it never touches: taste
  * sign-offs in any form, commands and permissions a run asks for, merges,
  * failed runs, and any ask with no first answer to take. The run is always
@@ -27,14 +27,17 @@ export type AutoPick = z.infer<typeof autoPickSchema>;
 
 export const inboxAutoSchema = z.object({
   enabled: z.boolean(),
+  /** Pick the first option of a run's questions. Off leaves them to an owner who is driving the run. Only counts while enabled. */
+  questions: z.boolean().default(true),
   /** Also approve, except taste sign-offs and what is kept for the owner's own words. Only counts while enabled. */
   approvals: z.boolean().default(false),
   /** What it answered lately, newest first. */
   recent: z.array(autoPickSchema),
 });
 export type InboxAutoState = z.infer<typeof inboxAutoSchema>;
+export type InboxAutoChange = { [Switch in "enabled" | "questions" | "approvals"]?: boolean | undefined };
 
-export const AUTO_OFF: InboxAutoState = { enabled: false, approvals: false, recent: [] };
+export const AUTO_OFF: InboxAutoState = { enabled: false, questions: true, approvals: false, recent: [] };
 const RECENT_LIMIT = 20;
 
 export const AUTO_NOTE =
@@ -119,10 +122,16 @@ export function createInboxAuto({
     return projects.some(({ rows }) => rows.some((row) => row.askerThreadId === threadId && row.kind === "approval" && reservedApproval(row) === "taste"));
   };
 
+  const takesQuestions = () => {
+    const { enabled, questions } = read();
+    return enabled && questions;
+  };
+
   const onInteraction = async (thread: AskingThread, interaction: unknown) => {
-    if (!read().enabled || !inInbox(thread)) return;
+    if (!takesQuestions() || !inInbox(thread)) return;
     const first = firstAnswer(interaction);
-    if (first === null || (await awaitsTaste(thread.id))) return;
+    // Asked again after the wait: the switch may have been turned off meanwhile.
+    if (first === null || (await awaitsTaste(thread.id)) || !takesQuestions()) return;
     const title = thread.title?.trim() || thread.titleFallback?.trim() || "Untitled thread";
     await take(first.askId, { title, answer: first.answer, threadId: thread.id, taskKey: null }, () =>
       sdk.threads.interactions.resolve({ threadId: thread.id, interactionId: first.askId, resolution: first.resolution }),
@@ -178,10 +187,10 @@ export function createInboxAuto({
       if (read().enabled) await onInteraction(thread, interaction);
     },
     sweep,
-    /** Turning either on also takes what already waits, in the background. */
-    set(change: { enabled?: boolean | undefined; approvals?: boolean | undefined }): InboxAutoState {
+    /** Turning any of them on also takes what already waits, in the background. */
+    set(change: InboxAutoChange): InboxAutoState {
       const was = read();
-      const state = { ...was, enabled: change.enabled ?? was.enabled, approvals: change.approvals ?? was.approvals };
+      const state = { ...was, enabled: change.enabled ?? was.enabled, questions: change.questions ?? was.questions, approvals: change.approvals ?? was.approvals };
       write(state);
       tried.clear();
       changed();
