@@ -392,7 +392,7 @@ export const cursorSidebarRpcContract = defineRpcContract({
     output: inboxAutoSchema,
   },
   setInboxAuto: {
-    input: z.object({ enabled: z.boolean().optional(), approvals: z.boolean().optional() }).strict(),
+    input: z.object({ enabled: z.boolean().optional(), questions: z.boolean().optional(), approvals: z.boolean().optional() }).strict(),
     output: inboxAutoSchema,
   },
   listThreadOrders: {

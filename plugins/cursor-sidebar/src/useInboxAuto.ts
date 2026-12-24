@@ -1,14 +1,14 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { useRealtime, useRealtimeConnectionState, useRpc } from "@get-bb/plugin-sdk/app";
 import { INBOX_AUTO_CHANNEL } from "./channels";
-import type { InboxAutoState } from "./inbox-auto";
+import type { InboxAutoChange, InboxAutoState } from "./inbox-auto";
 import type { cursorSidebarRpcContract } from "./server";
 
 export interface InboxAuto {
   /** Null until the server has said, so the switch never shows a guess. */
   state: InboxAutoState | null;
   /** Throws when the server did not save it. */
-  set: (change: { enabled?: boolean; approvals?: boolean }) => Promise<void>;
+  set: (change: InboxAutoChange) => Promise<void>;
 }
 
 /** Whether the Inbox takes the first answer for you. The server holds it, so every window agrees. */
@@ -34,7 +34,7 @@ export function useInboxAuto(onChange: () => void): InboxAuto {
     onChange();
   });
   const set = useCallback(
-    async (change: { enabled?: boolean; approvals?: boolean }) => {
+    async (change: InboxAutoChange) => {
       const next = await rpc.call("setInboxAuto", change);
       latest.current++;
       setState(next);

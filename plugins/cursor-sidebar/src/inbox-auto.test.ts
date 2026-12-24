@@ -168,6 +168,17 @@ test("a taste sign-off asked as a question or a decision waits, and so does any 
   assert.deepEqual([resolved, answered], [[], []]);
 });
 
-test("a state saved before the approvals switch existed reads as off", () => {
-  assert.equal(inboxAutoSchema.parse({ enabled: true, recent: [] }).approvals, false);
+test("with multiple choice off, a run's questions wait while decisions are still taken; turning it on takes what waits", async () => {
+  const { auto, resolved, answered } = kit({ threads: [thread("a")], waiting: { a: [asks("int-1", question("q", ["Yes"]))] }, rows: [row("NM-1")] });
+  auto.set({ questions: false });
+  await auto.onInteraction(thread("a"), asks("int-1", question("q", ["Yes"])));
+  await auto.sweep();
+  assert.deepEqual([resolved.length, answered.length], [0, 1]);
+  auto.set({ questions: true });
+  await auto.sweep();
+  assert.equal(resolved.length, 1);
+});
+
+test("a state saved before the narrower switches existed keeps doing what it did", () => {
+  assert.deepEqual(inboxAutoSchema.parse({ enabled: true, recent: [] }), { enabled: true, questions: true, approvals: false, recent: [] });
 });
