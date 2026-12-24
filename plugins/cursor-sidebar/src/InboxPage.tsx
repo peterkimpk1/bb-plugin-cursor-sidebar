@@ -4,7 +4,7 @@
  * it takes its data and every side effect through `InboxHost`, so the same
  * page renders in BB, in tests and in the demo.
  */
-import { useCallback, useEffect, useRef, useState, type ComponentType, type ReactNode } from "react";
+import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
 import type { AutoPick, InboxAutoChange, InboxAutoState } from "./inbox-auto";
@@ -235,14 +235,20 @@ function InboxList({
   );
 }
 
-/** A labelled switch that saves on press and says so when it could not. */
-function Switch({ label, on, title, onChange, host }: { label: string; on: boolean; title?: string; onChange: (on: boolean) => Promise<void>; host: InboxHost }) {
+/**
+ * A labelled switch that saves on press and says so when it could not. With a
+ * `detail` it is a full-width row: what it does on the left, the switch on the right.
+ */
+function Switch({ label, detail, on, title, onChange, host }: { label: string; detail?: string; on: boolean; title?: string; onChange: (on: boolean) => Promise<void>; host: InboxHost }) {
   const [saving, setSaving] = useState(false);
+  const detailId = useId();
   return (
     <button
       type="button"
       role="switch"
       aria-checked={on}
+      aria-label={label}
+      aria-describedby={detail === undefined ? undefined : detailId}
       disabled={saving}
       title={title}
       onClick={() => {
@@ -251,9 +257,17 @@ function Switch({ label, on, title, onChange, host }: { label: string; on: boole
           .catch((cause: unknown) => host.notify("warning", `“${label}” is still ${on ? "on" : "off"}`, cause instanceof Error ? cause.message : String(cause)))
           .finally(() => setSaving(false));
       }}
-      className="inline-flex min-h-8 shrink-0 items-center gap-2 rounded-full px-2.5 text-left text-sm font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-md:min-h-11 max-md:shrink"
+      className={cn(
+        "items-center text-left text-sm font-medium text-foreground hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-ring disabled:opacity-50 max-md:min-h-11",
+        detail === undefined ? "inline-flex min-h-8 shrink-0 gap-2 rounded-full px-2.5" : "flex w-full gap-4 rounded-md px-3 py-2",
+      )}
     >
-      {label}
+      {detail === undefined ? label : (
+        <span className="min-w-0 flex-1">
+          <span className="block">{label}</span>
+          <span id={detailId} className="block font-normal text-muted-foreground">{detail}</span>
+        </span>
+      )}
       <span aria-hidden="true" className={cn("flex h-4 w-7 shrink-0 items-center rounded-full p-0.5 transition-colors duration-150 ease-out motion-reduce:transition-none", on ? "bg-primary" : "bg-muted-foreground/40")}>
         <span className={cn("size-3 rounded-full bg-background transition-transform duration-150 ease-out motion-reduce:transition-none", on && "translate-x-3")} />
       </span>
@@ -261,32 +275,28 @@ function Switch({ label, on, title, onChange, host }: { label: string; on: boole
   );
 }
 
-/** What Auto takes now, and the switches that narrow or widen it. */
+/** What Auto always takes and always leaves, and a switch for each thing the owner can hand it. */
 function AutoNotice({ state, set, host }: { state: InboxAutoState; set: (change: InboxAutoChange) => Promise<void>; host: InboxHost }) {
-  const { questions, approvals } = state;
-  const takes = ["takes the default on decisions", ...(questions ? ["picks the first option of multiple-choice questions"] : []), ...(approvals ? ["approves"] : [])];
-  const waits = [
-    ...(questions ? [] : ["multiple-choice questions"]),
-    "taste sign-offs",
-    "commands",
-    "permissions",
-    "merges",
-    approvals ? "approvals whose title mentions money, credentials, messages, deleting or publishing" : "approvals",
-  ];
   return (
-    <div role="status" data-inbox-auto-notice="" className="mt-4 flex items-center gap-x-4 gap-y-1 rounded-lg border border-border bg-muted/50 py-2 pl-3 pr-1.5 text-sm text-muted-foreground max-md:flex-col max-md:items-start max-md:pr-3">
-      <p className="min-w-0 flex-1">
-        {`Auto ${LISTED.format(takes)}. Waiting for you: ${LISTED.format(waits)}.`}
-      </p>
-      <div className="flex shrink-0 flex-col items-end max-md:-ml-2.5 max-md:items-start">
-        <Switch label="Answer multiple choice" on={questions} onChange={(on) => set({ questions: on })} host={host} title="Pick the first option when a run asks a multiple-choice question. Turn it off while you work with a run yourself." />
-        <Switch label="Approve all but taste" on={approvals} onChange={(on) => set({ approvals: on })} host={host} title="Also approve approvals, including those waiting now. Taste sign-offs always wait for you." />
-      </div>
+    <div data-inbox-auto-notice="" className="mt-4 rounded-lg border border-border bg-muted/50 p-1 text-sm text-muted-foreground">
+      <p className="px-3 py-2">Auto takes the default on decisions. Taste sign-offs, commands, permissions and the Merge tab always wait for you.</p>
+      <Switch
+        label="Auto-answer questions"
+        detail="When an agent asks you something, pick its first option."
+        on={state.questions}
+        onChange={(questions) => set({ questions })}
+        host={host}
+      />
+      <Switch
+        label="Auto-approve requests"
+        detail="Approve extra reviews and other requests. Titles that mention money, credentials, messages, deleting or publishing still wait."
+        on={state.approvals}
+        onChange={(approvals) => set({ approvals })}
+        host={host}
+      />
     </div>
   );
 }
-
-const LISTED = new Intl.ListFormat("en", { type: "conjunction" });
 
 const AUTO_PICKS_SHOWN_MS = 24 * 60 * 60_000;
 
