@@ -49,12 +49,22 @@ test("shipping with a review's findings still open waits for the owner", () => {
     "accept three known limits for long sales documents and finish? (PR #5298)",
     "Approve the new right sheet on its tests, without a clean review?",
     "Merge PR #1 and skip the last review?",
+    "Merge the type sizes work without a finished review? (PS-F4, NM-2146)",
   ]) assert.equal(rule(title), "owner-words", title);
   for (const title of [
     "Approve fixing five review findings on NM-4366 (service speed-up) and a fourth review?",
     "allow one more review of the METRC matching speedup, since the clean fourth one did not count (NM-4355)?",
     "fix one P1 and allow a fourth review for the METRC matching speedup (NM-4355)?",
   ]) assert.equal(rule(title), null, title);
+});
+
+test("a request to accept a serious finding waits, even when the title does not say so", () => {
+  const title = "let a query already running finish after temporary access expires? (PR #5510)";
+  assert.equal(rule(title, "The cross-model review rated it P0, because access is denied at expiry."), "owner-words");
+  assert.equal(rule(title, "If you approve: the finding is recorded as accepted for the seven tables."), "owner-words");
+  assert.equal(rule(title, "Yes: I record all four as accepted, then push."), "owner-words");
+  assert.equal(rule(title, "The review found one P1. It is fixed, and its test passes."), null);
+  assert.equal(rule("Approve a fifth review of PR #1?", "The fourth review rated it P1. It is fixed."), null);
 });
 
 test("the size of a pull request needs no owner", () => {
