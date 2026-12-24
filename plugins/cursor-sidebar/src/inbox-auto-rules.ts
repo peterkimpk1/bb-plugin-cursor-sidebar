@@ -32,7 +32,10 @@ const PAST_REVIEW_LIMIT = /\b(?:seventh|eighth|ninth|tenth|eleventh|twelfth|(?:[
  * judgement of the risk, not one more review: it stays the owner's.
  */
 const SHIPS_AS_IS =
-  /\b(?:no|without|skip\w*|waiv\w*|instead of) (?:(?:any|a|an|the|more|further|another|clean|code|final|last) )*reviews?\b|\b(?:accept\w*|ship\w*|merg\w*|releas\w*|waiv\w*)\b[^;?.]*\b(?:known|open|remaining|unfixed|unresolved)\b[^;?.]*\b(?:limit(?:s|ations?)?|findings?|risks?|problems?|bugs?|issues?|gaps?)\b/i;
+  /\b(?:no|without|skip\w*|waiv\w*|instead of) (?:[\w-]+ ){0,3}reviews?\b|\b(?:accept\w*|ship\w*|merg\w*|releas\w*|waiv\w*)\b[^;?.]*\b(?:known|open|remaining|unfixed|unresolved)\b[^;?.]*\b(?:limit(?:s|ations?)?|findings?|risks?|problems?|bugs?|issues?|gaps?)\b/i;
+/** The same ask when only the request says it: a serious finding is to be accepted, not fixed. */
+const ACCEPTS_FINDING =
+  /\brated (?:it|them|this|these|both|all\b[^.]{0,20}) (?:a )?P[01]\b|\b(?:findings?|limits?|risks?|P[01]s?)\b[^.\n]{0,40}\b(?:is|are|be|as) (?:recorded as )?accepted\b|\brecord\b[^.\n]{0,40}\bas accepted\b/i;
 const REVIEW_SUBJECT = /(\breviews?(?: reads?)?) (?:of|for|on)\b[^,;?]*?(?= and\b|[,;?]|$)/i;
 
 export type Reserved = "taste" | "owner-words" | "not-a-yes";
@@ -44,7 +47,7 @@ export function reservedApproval(row: { title: string; request: string; summary:
   const title = extraReview ? row.title.replace(REVIEW_SUBJECT, "$1") : row.title;
   if (TASTE_TITLE.test(title) || (!extraReview && TASTE_TEXT.test(text))) return "taste";
   if (extraReview && PAST_REVIEW_LIMIT.test(title)) return "owner-words";
-  if (SHIPS_AS_IS.test(row.title)) return "owner-words";
+  if (SHIPS_AS_IS.test(row.title) || (!extraReview && ACCEPTS_FINDING.test(text))) return "owner-words";
   if (RESERVED.test(title) || RESERVED_TEXT.test(text) || OWNER_WORDS_LINE.test(text)) return "owner-words";
   if (NOT_A_YES.test(title)) return "not-a-yes";
   return null;
