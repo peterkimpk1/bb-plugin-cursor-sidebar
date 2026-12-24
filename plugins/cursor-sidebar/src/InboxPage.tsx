@@ -204,43 +204,45 @@ function InboxList({
 
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto" data-inbox-list="">
         <div className="mx-auto w-full max-w-6xl px-6 pb-10 max-md:px-2">
-          {answers ? <InboxAnswers host={host} /> : (
-          <>
-          {state.status === "unavailable" ? <Notice>Decisions and approvals need the Opsdesk plugin. Runs and pull requests still show here.</Notice> : null}
-          {state.status === "ready" && state.refreshError !== null ? (
-            <Notice title={state.refreshError}>Couldn’t refresh decisions; showing the list from {clock(state.checkedAt)}. It retries on its own.</Notice>
-          ) : null}
-          {unreadProjects.map((project) => (
-            <Notice key={project.projectId} title={project.error ?? undefined}>
-              Couldn’t read {project.name}’s decisions just now. It retries on its own.
-            </Notice>
-          ))}
-
-          {auto.state?.enabled ? (
-            <AutoNotice state={auto.state} set={auto.set} host={host} />
-          ) : null}
-
-          {shown.length === 0 ? (
-            <EmptyList kind={kind} settling={settling} onShowAll={() => host.go({ page: "list", kind: null })} />
+          {answers ? (
+            <InboxAnswers host={host} />
           ) : (
-            groups.map((group) => (
-              <section key={group.kind} aria-label={WAITING_LABEL[group.kind]} data-inbox-kind={group.kind} className="pt-5">
-                {kind === null ? (
-                  <h2 className="flex items-center gap-2 px-3 pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    {WAITING_LABEL[group.kind]}
-                    <span className="tabular-nums opacity-70">{group.items.length}</span>
-                  </h2>
-                ) : null}
-                <ul className="flex flex-col">
-                  {group.items.map((item) => (
-                    <InboxRow key={item.id} item={item} now={now} host={host} />
-                  ))}
-                </ul>
-              </section>
-            ))
-          )}
-          {kind === null ? <InboxAutoPicks picks={auto.state?.recent ?? []} now={now} host={host} /> : null}
-          </>
+            <>
+              {state.status === "unavailable" ? <Notice>Decisions and approvals need the Opsdesk plugin. Runs and pull requests still show here.</Notice> : null}
+              {state.status === "ready" && state.refreshError !== null ? (
+                <Notice title={state.refreshError}>Couldn’t refresh decisions; showing the list from {clock(state.checkedAt)}. It retries on its own.</Notice>
+              ) : null}
+              {unreadProjects.map((project) => (
+                <Notice key={project.projectId} title={project.error ?? undefined}>
+                  Couldn’t read {project.name}’s decisions just now. It retries on its own.
+                </Notice>
+              ))}
+
+              {auto.state?.enabled ? (
+                <AutoNotice state={auto.state} set={auto.set} host={host} />
+              ) : null}
+
+              {shown.length === 0 ? (
+                <EmptyList kind={kind} settling={settling} onShowAll={() => host.go({ page: "list", kind: null })} />
+              ) : (
+                groups.map((group) => (
+                  <section key={group.kind} aria-label={WAITING_LABEL[group.kind]} data-inbox-kind={group.kind} className="pt-5">
+                    {kind === null ? (
+                      <h2 className="flex items-center gap-2 px-3 pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        {WAITING_LABEL[group.kind]}
+                        <span className="tabular-nums opacity-70">{group.items.length}</span>
+                      </h2>
+                    ) : null}
+                    <ul className="flex flex-col">
+                      {group.items.map((item) => (
+                        <InboxRow key={item.id} item={item} now={now} host={host} />
+                      ))}
+                    </ul>
+                  </section>
+                ))
+              )}
+              {kind === null ? <InboxAutoPicks picks={auto.state?.recent ?? []} now={now} host={host} /> : null}
+            </>
           )}
         </div>
       </div>
