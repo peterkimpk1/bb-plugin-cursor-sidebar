@@ -63,6 +63,13 @@ test("the first answer is the first option of every question, with a note that n
       answers: { format: { selected: ["v:CSV"], freeText: AUTO_NOTE }, where: { selected: ["v:Menu"], freeText: AUTO_NOTE } },
     },
     answer: "CSV; Menu",
+    asked: {
+      kind: "questions",
+      questions: [
+        { prompt: "format?", options: [{ label: "CSV", description: null }, { label: "XLSX", description: null }] },
+        { prompt: "where?", options: [{ label: "Menu", description: null }] },
+      ],
+    },
   });
 });
 
@@ -86,7 +93,7 @@ test("a new question is answered once, and kept in the list of what Auto took", 
   await auto.onInteraction(thread("a"), asks("int-1", question("q", ["Yes", "No"])));
   await auto.sweep();
   assert.equal(resolved.length, 1);
-  assert.deepEqual(state().recent, [{ at: 7, title: "Run a", answer: "Yes", threadId: "a", taskKey: null }]);
+  assert.deepEqual(state().recent, [{ at: 7, title: "Run a", answer: "Yes", threadId: "a", taskKey: null, asked: { kind: "questions", questions: [{ prompt: "q?", options: [{ label: "Yes", description: null }, { label: "No", description: null }] }] } }]);
 });
 
 test("a hidden or archived thread is not in the Inbox, so Auto leaves it", async () => {
@@ -179,6 +186,15 @@ test("with multiple choice off, a run's questions wait while decisions are still
   assert.equal(resolved.length, 1);
 });
 
+test("what a task asked is kept with Auto's answer, cut when it is very long", async () => {
+  const { auto, state } = kit({ rows: [row("NM-1", { request: "**Why:** it matters." }), row("NM-2", { request: "x".repeat(9000) })] });
+  await auto.sweep();
+  const [long, short] = state().recent.map((pick) => (pick.asked?.kind === "task" ? pick.asked.request : null));
+  assert.equal(short, "**Why:** it matters.");
+  assert.equal(long, `${"x".repeat(4000)}…`);
+});
+
 test("a state saved before the narrower switches existed keeps doing what it did", () => {
-  assert.deepEqual(inboxAutoSchema.parse({ enabled: true, recent: [] }), { enabled: true, questions: true, approvals: false, recent: [] });
+  const pick = { at: 1, title: "Run a", answer: "Yes", threadId: "a", taskKey: null };
+  assert.deepEqual(inboxAutoSchema.parse({ enabled: true, recent: [pick] }), { enabled: true, questions: true, approvals: false, recent: [{ ...pick, asked: null }] });
 });

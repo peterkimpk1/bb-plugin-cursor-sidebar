@@ -119,8 +119,9 @@ export const DEMO_ASKS: Record<string, Ask> = {
 };
 
 export const DEMO_AUTO_PICKS: AutoPick[] = [
-  { at: DEMO_NOW - 12 * 60_000, title: "Tidy the restock toolbar", answer: "Keep one row", threadId: "thr_restock", taskKey: null },
-  { at: DEMO_NOW - 95 * 60_000, title: "Round counts to whole units?", answer: "Yes, round down", threadId: null, taskKey: "OPS-398" },
+  { at: DEMO_NOW - 12 * 60_000, title: "Tidy the restock toolbar", answer: "Keep one row", threadId: "thr_restock", taskKey: null, asked: { kind: "questions", questions: [{ prompt: "The toolbar wraps on small screens. How should it fit?", options: [{ label: "Keep one row", description: "Moves the last two buttons into a menu." }, { label: "Let it wrap", description: "Two rows on a phone, nothing hidden." }, { label: "Icons only", description: null }] }] } },
+  { at: DEMO_NOW - 95 * 60_000, title: "Round counts to whole units?", answer: "Yes, round down", threadId: "thr_count", taskKey: "OPS-398", asked: { kind: "task", request: "**What changed:** two sites count in half cases, so totals end in .5.\n\n- Rounding down keeps the sheet in step with the system\n- Rounding up would overstate stock by about 40 units\n\n**What I need:** a yes to round every count down." } },
+  { at: DEMO_NOW - 4 * 60 * 60_000, title: "Seat pricing copy", answer: "Short version", threadId: "thr_restock", taskKey: null, asked: null },
 ];
 
 export const DEMO_CHAT: Record<string, { who: "you" | "agent"; text: string }[]> = {

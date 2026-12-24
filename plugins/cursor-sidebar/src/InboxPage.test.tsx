@@ -380,8 +380,10 @@ test("Auto is a switch on the list, and what it answered in the last day is list
     questions: true,
     approvals: false,
     recent: [
-      { at: now, title: "Count sheet export", answer: "CSV", threadId: "thr_a", taskKey: null },
-      { at: now - day, title: "Yesterday", answer: "Old", threadId: "thr_b", taskKey: null },
+      { at: now, title: "Count sheet export", answer: "CSV", threadId: "thr_a", taskKey: null, asked: { kind: "questions", questions: [{ prompt: "Which format?", options: [{ label: "CSV", description: "Opens anywhere" }, { label: "XLSX", description: null }] }] } },
+      { at: now - 1, title: "One more review?", answer: "Approved", threadId: null, taskKey: "OPS-9", asked: { kind: "task", request: "The last one found a bug." } },
+      { at: now - 2, title: "Older answer", answer: "Yes", threadId: "thr_c", taskKey: null, asked: null },
+      { at: now - day, title: "Yesterday", answer: "Old", threadId: "thr_b", taskKey: null, asked: null },
     ],
   });
   await settle();
@@ -394,6 +396,19 @@ test("Auto is a switch on the list, and what it answered in the last day is list
   const picks = container.querySelector("[data-inbox-auto-picks]")!;
   assert.match(picks.textContent ?? "", /Count sheet export.*CSV/);
   assert.doesNotMatch(picks.textContent ?? "", /Yesterday/);
-  act(() => picks.querySelector("button")!.click());
+
+  const rows = [...picks.querySelectorAll<HTMLElement>("[aria-expanded]")];
+  assert.equal(rows.length, 3);
+  act(() => rows[0]!.click());
+  assert.deepEqual(calls.threads, [], "a row opens in place, not on the thread");
+  assert.equal(rows[0]!.getAttribute("aria-expanded"), "true");
+  assert.match(picks.textContent ?? "", /Which format\?.*CSV.*Opens anywhere.*Auto picked this.*XLSX/);
+  assert.equal(picks.querySelectorAll("[data-picked]").length, 1);
+  act(() => rows[1]!.click());
+  assert.match(picks.textContent ?? "", /Approved.*The last one found a bug\./);
+  assert.match(picks.querySelector("a")!.getAttribute("href")!, /OPS-9/);
+  act(() => rows[2]!.click());
+  assert.match(picks.textContent ?? "", /was not saved with this answer/);
+  act(() => [...picks.querySelectorAll("button")].find((each) => each.textContent === "Open thread")!.click());
   assert.deepEqual(calls.threads, ["thr_a"]);
 });

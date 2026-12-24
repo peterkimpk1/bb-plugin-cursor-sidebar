@@ -15,6 +15,17 @@ import type { DecisionAnswer, DecisionRow, DecisionsResult } from "./decisions-b
 import { asksForTaste, reservedApproval } from "./inbox-auto-rules";
 import { toAsk, type AskResolution } from "./inbox-model";
 
+/** What was asked, kept with the answer: by the time the owner looks, the run or the task has moved on. */
+const askedSchema = z.union([
+  z.object({ kind: z.literal("task"), request: z.string() }),
+  /** Auto took the first option of each. */
+  z.object({
+    kind: z.literal("questions"),
+    questions: z.array(z.object({ prompt: z.string(), options: z.array(z.object({ label: z.string(), description: z.string().nullable() })) })),
+  }),
+]);
+type Asked = z.infer<typeof askedSchema>;
+
 export const autoPickSchema = z.object({
   at: z.number(),
   /** The run or task that asked. */
@@ -22,6 +33,8 @@ export const autoPickSchema = z.object({
   answer: z.string(),
   threadId: z.string().nullable(),
   taskKey: z.string().nullable(),
+  /** Null for an answer from before this was kept. */
+  asked: askedSchema.nullable().default(null),
 });
 export type AutoPick = z.infer<typeof autoPickSchema>;
 
@@ -38,7 +51,10 @@ export type InboxAutoState = z.infer<typeof inboxAutoSchema>;
 export type InboxAutoChange = { [Switch in "enabled" | "questions" | "approvals"]?: boolean | undefined };
 
 export const AUTO_OFF: InboxAutoState = { enabled: false, questions: true, approvals: false, recent: [] };
-const RECENT_LIMIT = 20;
+/** The list shows a day, and a busy day passes twenty. */
+const RECENT_LIMIT = 60;
+/** A longer request is cut here; the task has the rest. */
+const REQUEST_LIMIT = 4000;
 
 export const AUTO_NOTE =
   "(Picked automatically: the owner's Inbox is set to take the first answer. This is not the owner's own words, so it does not authorize anything that needs their explicit approval; file an approval task for that.)";
@@ -51,7 +67,7 @@ export const AUTO_APPROVED_NOTE =
  * question needs an option to take and room for the note that says who picked.
  * A taste sign-off asked as a question waits like any other.
  */
-export function firstAnswer(interaction: unknown): { askId: string; resolution: AskResolution; answer: string } | null {
+export function firstAnswer(interaction: unknown): { askId: string; resolution: AskResolution; answer: string; asked: Asked } | null {
   const ask = toAsk(interaction);
   if (ask === null || ask.kind !== "question") return null;
   if (asksForTaste(ask.questions.flatMap((question) => [question.prompt, ...question.options.map((option) => option.label)]))) return null;
@@ -63,7 +79,15 @@ export function firstAnswer(interaction: unknown): { askId: string; resolution: 
     answers[question.id] = { selected: [first.value], freeText: AUTO_NOTE };
     labels.push(first.label);
   }
-  return { askId: ask.id, resolution: { kind: "user_answer", answers }, answer: labels.join("; ") };
+  return {
+    askId: ask.id,
+    resolution: { kind: "user_answer", answers },
+    answer: labels.join("; "),
+    asked: {
+      kind: "questions",
+      questions: ask.questions.map(({ prompt, options }) => ({ prompt, options: options.map(({ label, description }) => ({ label, description })) })),
+    },
+  };
 }
 
 interface AskingThread {
@@ -133,7 +157,7 @@ export function createInboxAuto({
     // Asked again after the wait: the switch may have been turned off meanwhile.
     if (first === null || (await awaitsTaste(thread.id)) || !takesQuestions()) return;
     const title = thread.title?.trim() || thread.titleFallback?.trim() || "Untitled thread";
-    await take(first.askId, { title, answer: first.answer, threadId: thread.id, taskKey: null }, () =>
+    await take(first.askId, { title, answer: first.answer, threadId: thread.id, taskKey: null, asked: first.asked }, () =>
       sdk.threads.interactions.resolve({ threadId: thread.id, interactionId: first.askId, resolution: first.resolution }),
     );
   };
@@ -145,11 +169,14 @@ export function createInboxAuto({
     }
   };
 
-  const answer = (projectId: string, row: DecisionRow, said: string, given: DecisionAnswer) =>
-    take(row.taskId, { title: row.title, answer: said, threadId: row.askerThreadId, taskKey: row.key }, async () => {
+  const answer = (projectId: string, row: DecisionRow, said: string, given: DecisionAnswer) => {
+    const text = (row.request || row.summary).trim();
+    const request = text.length > REQUEST_LIMIT ? `${text.slice(0, REQUEST_LIMIT)}…` : text;
+    return take(row.taskId, { title: row.title, answer: said, threadId: row.askerThreadId, taskKey: row.key, asked: { kind: "task", request } }, async () => {
       const result = await decisions.answer({ projectId, taskId: row.taskId, answer: given });
       if (!result.ok) throw new Error(result.error ?? "Opsdesk did not record the answer.");
     });
+  };
 
   const sweepDecisions = async () => {
     const { projects } = await decisions.list(true);
