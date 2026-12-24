@@ -25,6 +25,8 @@ const OWNER_WORDS_LINE = /^\W*Owner words:\W*required\b/im;
  * So the subject is cut from the title, up to where a second ask could start.
  */
 const EXTRA_REVIEW = /\b(?:(?:one|an?) (?:more|extra|additional|last|final)|another|extra|additional|covering|final|last|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+th)\b[^,;?.]*?\breviews?\b/i;
+/** The owner allows six reviews of a pull request; the seventh is theirs to allow (2026-12-24). */
+const PAST_REVIEW_LIMIT = /\b(?:seventh|eighth|ninth|tenth|eleventh|twelfth|(?:[7-9]|[1-9]\d+)th|(?:review|read) (?:[7-9]|[1-9]\d+))\b/i;
 const REVIEW_SUBJECT = /(\breviews?(?: reads?)?) (?:of|for|on)\b[^,;?]*?(?= and\b|[,;?]|$)/i;
 
 export type Reserved = "taste" | "owner-words" | "not-a-yes";
@@ -35,6 +37,7 @@ export function reservedApproval(row: { title: string; request: string; summary:
   const extraReview = EXTRA_REVIEW.test(row.title) && !asksForTaste([row.title]);
   const title = extraReview ? row.title.replace(REVIEW_SUBJECT, "$1") : row.title;
   if (TASTE_TITLE.test(title) || (!extraReview && TASTE_TEXT.test(text))) return "taste";
+  if (extraReview && PAST_REVIEW_LIMIT.test(title)) return "owner-words";
   if (RESERVED.test(title) || RESERVED_TEXT.test(text) || OWNER_WORDS_LINE.test(text)) return "owner-words";
   if (NOT_A_YES.test(title)) return "not-a-yes";
   return null;

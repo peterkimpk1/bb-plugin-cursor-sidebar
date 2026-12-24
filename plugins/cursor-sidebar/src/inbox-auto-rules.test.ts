@@ -34,3 +34,16 @@ test("a default that only waits for an answer is not one to take", () => {
     assert.equal(waitsForAnswer(pick), false, pick);
   }
 });
+
+test("reviews up to the sixth are approved; from the seventh on the owner is asked", () => {
+  assert.equal(rule("Approve a sixth review of the sales menu? (PR #5159)"), null);
+  assert.equal(rule("Allow a 6th review of PR 5380?"), null);
+  for (const title of ["run a seventh review on the page help fixes? (PR #5021)", "Approve a seventh and last review for the new right sheet?", "run a ninth review on two fixes?", "Allow a 12th review of PR #5095?"]) {
+    assert.equal(rule(title), "owner-words", title);
+  }
+});
+
+test("the size of a pull request needs no owner", () => {
+  assert.equal(rule("Approve PR #5159 (share the sales menu) above the 2,500-line size limit"), null);
+  assert.equal(rule("may the Dashboard PR stay one PR at 4,744 changed lines? (PR #4883)"), null);
+});
