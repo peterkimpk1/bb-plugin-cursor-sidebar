@@ -19,14 +19,24 @@ const RESERVED_TEXT = /\bforce[\s-]?push\w*|\bdelet\w+ (?:\w+ ){0,3}production\b
 /** An agent can say so outright, on a line of its own. */
 const OWNER_WORDS_LINE = /^\W*Owner words:\W*required\b/im;
 
+/**
+ * One more code review is the commonest approval, and what it reviews says
+ * nothing about the ask: "a fourth review of the payments page" is no payment.
+ * So the subject is cut from the title, up to where a second ask could start.
+ */
+const EXTRA_REVIEW = /\b(?:(?:one|an?) (?:more|extra|additional|last|final)|another|extra|additional|covering|final|last|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+th)\b[^,;?.]*?\breviews?\b/i;
+const REVIEW_SUBJECT = /(\breviews?(?: reads?)?) (?:of|for|on)\b[^,;?]*?(?= and\b|[,;?]|$)/i;
+
 export type Reserved = "taste" | "owner-words" | "not-a-yes";
 
 /** Why an approval must wait for the owner; null when Auto may approve it. */
 export function reservedApproval(row: { title: string; request: string; summary: string }): Reserved | null {
   const text = `${row.request}\n${row.summary}`;
-  if (TASTE_TITLE.test(row.title) || TASTE_TEXT.test(text)) return "taste";
-  if (RESERVED.test(row.title) || RESERVED_TEXT.test(text) || OWNER_WORDS_LINE.test(text)) return "owner-words";
-  if (NOT_A_YES.test(row.title)) return "not-a-yes";
+  const extraReview = EXTRA_REVIEW.test(row.title) && !asksForTaste([row.title]);
+  const title = extraReview ? row.title.replace(REVIEW_SUBJECT, "$1") : row.title;
+  if (TASTE_TITLE.test(title) || (!extraReview && TASTE_TEXT.test(text))) return "taste";
+  if (RESERVED.test(title) || RESERVED_TEXT.test(text) || OWNER_WORDS_LINE.test(text)) return "owner-words";
+  if (NOT_A_YES.test(title)) return "not-a-yes";
   return null;
 }
 
