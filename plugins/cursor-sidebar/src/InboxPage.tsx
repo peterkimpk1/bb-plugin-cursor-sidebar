@@ -279,7 +279,7 @@ function Switch({ label, detail, on, title, onChange, host }: { label: string; d
 function AutoNotice({ state, set, host }: { state: InboxAutoState; set: (change: InboxAutoChange) => Promise<void>; host: InboxHost }) {
   return (
     <div data-inbox-auto-notice="" className="mt-4 rounded-lg border border-border bg-muted/50 p-1 text-sm text-muted-foreground">
-      <p className="px-3 py-2">Auto takes the default on decisions. Taste sign-offs, commands, permissions and merges always wait for you.</p>
+      <p className="px-3 py-2">Auto takes the default on decisions. Taste sign-offs, commands, permissions and the Merge tab always wait for you.</p>
       <Switch
         label="Auto-answer questions"
         detail="When an agent asks you something, pick its first option."
