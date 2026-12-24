@@ -192,7 +192,7 @@ Already answered, Keep the default and Let it go act on one press and ask for no
 
 **Auto-approve requests**, in the notice shown while Auto is on, also approves approvals, including those waiting now. It is off until you turn it on. The approval says that nobody read it and what it does not cover. These still wait: taste sign-offs; titles about credentials, money, posts or messages to people, deleting data or publishing; titles that ask for a pick or a fact instead of a yes; and any approval whose description has the line `Owner words: required`. An approval for one more code review goes through whatever the review is about. An approval task that asks to merge something is approved like any other; pull requests in the Merge group are not touched. The rules read the text (`src/inbox-auto-rules.ts`), so an ask with a vague title can get through.
 
-**Answered by Auto**, at the foot of the list, shows what it took in the last day.
+**Answered by Auto**, at the foot of the list, shows what it took in the last day, up to 60 answers. A row opens in place: what was asked, the options with the one Auto picked, and links to the task and the thread.
 
 Opening an item's task shows a **Back to approval** button (or **Back to decision**) at the bottom left of the Tasks page. It returns to that item, and stays until you leave Tasks. BB's own back arrow works too.
 

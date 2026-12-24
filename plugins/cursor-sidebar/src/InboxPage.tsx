@@ -7,7 +7,8 @@
 import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
-import type { AutoPick, InboxAutoChange, InboxAutoState } from "./inbox-auto";
+import type { InboxAutoChange, InboxAutoState } from "./inbox-auto";
+import { InboxAutoPicks } from "./InboxAutoPicks";
 import { InboxItem } from "./InboxItem";
 import { agoLabel, itemLine, sweepNotices, type Ask, type AskResolution, type InboxRoute, type MergeMethod, type Tone } from "./inbox-model";
 import type { Decisions } from "./useDecisions";
@@ -228,7 +229,7 @@ function InboxList({
               </section>
             ))
           )}
-          {kind === null ? <AutoPicks picks={auto.state?.recent ?? []} now={now} host={host} /> : null}
+          {kind === null ? <InboxAutoPicks picks={auto.state?.recent ?? []} now={now} host={host} /> : null}
         </div>
       </div>
     </div>
@@ -295,45 +296,6 @@ function AutoNotice({ state, set, host }: { state: InboxAutoState; set: (change:
         host={host}
       />
     </div>
-  );
-}
-
-const AUTO_PICKS_SHOWN_MS = 24 * 60 * 60_000;
-
-/** What Auto answered in the last day, so a pick made for you is never out of sight. */
-function AutoPicks({ picks, now, host }: { picks: readonly AutoPick[]; now: number; host: InboxHost }) {
-  const recent = picks.filter((pick) => now - pick.at < AUTO_PICKS_SHOWN_MS);
-  if (recent.length === 0) return null;
-  const row = "flex w-full items-baseline gap-2.5 rounded-lg px-3 py-2 text-left text-sm hover:bg-state-hover focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-inset focus-visible:ring-ring max-md:py-3";
-  return (
-    <section aria-label="Answered by Auto" data-inbox-auto-picks="" className="pt-5">
-      <h2 className="px-3 pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">Answered by Auto</h2>
-      <ul className="flex flex-col">
-        {recent.map((pick) => {
-          const content = (
-            <>
-              <span className="min-w-0 max-w-[50%] shrink-0 truncate font-medium">{pick.taskKey === null ? pick.title : `${pick.taskKey} ${pick.title}`}</span>
-              <span className="min-w-0 flex-1 truncate text-muted-foreground">{pick.answer}</span>
-              <span className="shrink-0 text-[13px] tabular-nums text-muted-foreground">{agoLabel(pick.at, now)}</span>
-            </>
-          );
-          const { taskKey, threadId } = pick;
-          return (
-            <li key={`${pick.at}:${taskKey ?? threadId}`}>
-              {taskKey !== null ? (
-                <a href={host.taskHref(taskKey)} className={row}>
-                  {content}
-                </a>
-              ) : (
-                <button type="button" className={row} onClick={() => threadId !== null && host.openThread(threadId)}>
-                  {content}
-                </button>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-    </section>
   );
 }
 
