@@ -12,7 +12,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import type { DecisionAnswer, DecisionRow, DecisionsResult } from "./decisions-bridge";
-import { asksForTaste, reservedApproval } from "./inbox-auto-rules";
+import { asksForTaste, reservedApproval, waitsForAnswer } from "./inbox-auto-rules";
 import { toAsk, type AskResolution } from "./inbox-model";
 
 /** What was asked, kept with the answer: by the time the owner looks, the run or the task has moved on. */
@@ -188,7 +188,7 @@ export function createInboxAuto({
           continue;
         }
         // One that already went ahead with its default has nothing left to take.
-        if (row.defaultPick === null || row.hasDefaulted || asksForTaste([row.title, row.request])) continue;
+        if (row.defaultPick === null || row.hasDefaulted || waitsForAnswer(row.defaultPick) || asksForTaste([row.title, row.request])) continue;
         const note = `${row.defaultPick} (the default, taken automatically: the owner's Inbox is set to take the first answer)`;
         await answer(projectId, row, row.defaultPick, { kind: "answer", note: note.slice(0, 4000) });
       }

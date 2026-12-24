@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { reservedApproval } from "./inbox-auto-rules";
+import { reservedApproval, waitsForAnswer } from "./inbox-auto-rules";
 
 const rule = (title: string, request = "") => reservedApproval({ title, request, summary: "" });
 
@@ -21,4 +21,16 @@ test("a second ask beside the review, a sign-off, or a pick still waits", () => 
   assert.equal(rule("One more review of the menu: sign off on the look?"), "taste");
   assert.equal(rule("Decision: run a fourth review of the menu, or park it?"), "not-a-yes");
   assert.equal(rule("Approve a fourth review of the menu", "Owner words: required"), "owner-words");
+});
+
+test("a default that only waits for an answer is not one to take", () => {
+  for (const pick of [
+    "Hold `NM-1` unsealed until Peter selects Option 1 or Option 2.",
+    "Keep the merge blocked and do not run a sixth review without Peter's explicit approval.",
+    "Hold the unchanged candidate pending explicit authorization.",
+    "hold until Emma confirms",
+  ]) assert.equal(waitsForAnswer(pick), true, pick);
+  for (const pick of ["Hold #5422 and review the calculations together with the drawer", "A. Run the review once more on the same commit", "Ship without the badge"]) {
+    assert.equal(waitsForAnswer(pick), false, pick);
+  }
 });

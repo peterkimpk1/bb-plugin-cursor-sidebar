@@ -40,6 +40,14 @@ export function reservedApproval(row: { title: string; request: string; summary:
   return null;
 }
 
+/**
+ * A default that only says to wait for the owner, or for something else, is no
+ * answer: taking it would close the question with nothing decided.
+ */
+export function waitsForAnswer(defaultPick: string): boolean {
+  return /\bpending\b|\b(?:until|unless|without)\b[^.]*\b(?:peter|the owner|you|explicit\w*|approv\w*|authori[sz]\w*|confirm\w*|decid\w*|select\w*|rules)\b/i.test(defaultPick);
+}
+
 /** Whether a question or a decision with a default is a taste sign-off in other clothes. */
 export function asksForTaste(texts: readonly string[]): boolean {
   return texts.some((text) => TASTE_TEXT.test(text) || /\bsign[\s-]?off\b/i.test(text));
