@@ -7,11 +7,14 @@
 import { useEffect, useId, useRef, useState } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import { DockShots } from "./DockShots";
 import { MERGE_METHOD_LABEL, MERGE_METHODS, type DockAction, type DockSpec, type MergeMethod } from "./inbox-model";
+import { addShots, NOTE_LIMIT_WITH_SHOTS } from "./task-screenshots";
 
-/** What a press carries: the note written, or the merge method picked. */
+/** What a press carries: the note written and its screenshots, or the merge method picked. */
 export interface DockPress {
   note: string;
+  shots: readonly File[];
   method: MergeMethod;
 }
 
@@ -68,7 +71,7 @@ export function InboxDock({
 }) {
   const press = (action: DockAction) => {
     if (action.form !== undefined) onFormOpenChange(action);
-    else onPress(action, { note: "", method: "squash" });
+    else onPress(action, { note: "", shots: [], method: "squash" });
   };
 
   const stacked = spec.primary === null && spec.secondary.length >= 3;
@@ -209,6 +212,9 @@ function DockFormCard({
   const form = action.form!;
   const [note, setNote] = useState("");
   const [method, setMethod] = useState<MergeMethod>(rememberedMethod);
+  const [shots, setShots] = useState<File[]>([]);
+  const [shotProblem, setShotProblem] = useState<string | null>(null);
+  const takesShots = form.kind === "note" && form.shots === true;
   const fieldId = useId();
   const first = useRef<HTMLTextAreaElement | HTMLInputElement | null>(null);
   // The form opened because you asked for it, so it takes the keyboard.
@@ -216,7 +222,12 @@ function DockFormCard({
     first.current?.focus();
   }, []);
 
-  const blocked = busy || (form.kind === "note" && form.required && note.trim() === "");
+  const blocked = busy || (form.kind === "note" && form.required && note.trim() === "" && shots.length === 0);
+  const attach = (files: readonly File[]) => {
+    const next = addShots(shots, files);
+    setShots(next.shots);
+    setShotProblem(next.problem);
+  };
   const submit = () => {
     if (blocked) return;
     if (form.kind === "merge") {
@@ -226,7 +237,7 @@ function DockFormCard({
         // Best effort: the method still applies to this merge.
       }
     }
-    onSubmit({ note: note.trim(), method });
+    onSubmit({ note: note.trim(), shots, method });
   };
 
   return (
@@ -237,6 +248,20 @@ function DockFormCard({
       onSubmit={(event) => {
         event.preventDefault();
         submit();
+      }}
+      onPaste={(event) => {
+        // Copied cells and pages carry a picture of themselves beside their text; there the text is what was meant.
+        if (!takesShots || busy || event.clipboardData.files.length === 0 || event.clipboardData.types.includes("text/plain")) return;
+        event.preventDefault();
+        attach([...event.clipboardData.files]);
+      }}
+      onDragOver={(event) => {
+        if (takesShots && event.dataTransfer.types.includes("Files")) event.preventDefault();
+      }}
+      onDrop={(event) => {
+        if (!takesShots || event.dataTransfer.files.length === 0) return;
+        event.preventDefault();
+        if (!busy) attach([...event.dataTransfer.files]);
       }}
       onKeyDown={(event) => {
         if (event.key === "Escape") {
@@ -262,7 +287,7 @@ function DockFormCard({
             value={note}
             onChange={(event) => setNote(event.target.value)}
             rows={3}
-            maxLength={4000}
+            maxLength={takesShots ? NOTE_LIMIT_WITH_SHOTS : 4000}
             disabled={busy}
             placeholder={form.placeholder}
             className={cn(
@@ -270,6 +295,18 @@ function DockFormCard({
               FOCUS,
             )}
           />
+          {takesShots ? (
+            <DockShots
+              shots={shots}
+              problem={shotProblem}
+              busy={busy}
+              onAdd={attach}
+              onRemove={(file) => {
+                setShots(shots.filter((held) => held !== file));
+                setShotProblem(null);
+              }}
+            />
+          ) : null}
         </>
       ) : (
         <fieldset disabled={busy} className="px-1">

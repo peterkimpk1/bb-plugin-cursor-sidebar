@@ -22,6 +22,7 @@ import {
   type DockAction,
   type Tone,
 } from "./inbox-model";
+import { noteWithShots } from "./task-screenshots";
 import type { Decisions } from "./useDecisions";
 import { WAITING_LABEL, type WaitingItem } from "./waiting";
 
@@ -209,8 +210,10 @@ export function InboxItem({
           case "dismiss":
           case "answer": {
             if (item.kind !== "approve" && item.kind !== "decide") break;
+            // Attached first: the asking thread hears of the answer once, with the screenshots already there.
+            const shots = press.shots.length === 0 ? [] : await host.attachShots(item.row.taskId, press.shots);
             const answer =
-              action.id === "accept-default" || action.id === "dismiss" ? { kind: action.id } : { kind: action.id, note: press.note };
+              action.id === "accept-default" || action.id === "dismiss" ? { kind: action.id } : { kind: action.id, note: noteWithShots(press.note, shots) };
             const delivery = await decisions.answer(item.projectId, item.row.taskId, answer);
             const said = `${item.row.key} ${action.id === "dismiss" ? "dismissed" : action.id === "approve" ? "approved" : action.id === "decline" ? "declined" : "answered"}`;
             if (isSettledDelivery(delivery)) done(said);
@@ -278,7 +281,7 @@ export function InboxItem({
         if (primary === null || now.busy) return;
         event.preventDefault();
         if (primary.form !== undefined) setFormOpen(primary);
-        else void now.act(primary, { note: "", method: "squash" });
+        else void now.act(primary, { note: "", shots: [], method: "squash" });
       }
     };
     window.addEventListener("keydown", onKey);

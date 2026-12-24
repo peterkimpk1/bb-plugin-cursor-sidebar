@@ -28,6 +28,7 @@ import { InboxPage, type InboxHost } from "./InboxPage";
 import { useMergeReady } from "./merge-ready";
 import { ProviderMark } from "./ProviderMark";
 import type { cursorSidebarRpcContract } from "./server";
+import { uploadShots } from "./task-screenshots";
 import { useDecisions } from "./useDecisions";
 import { useInboxAuto } from "./useInboxAuto";
 import { WAITING_LABEL, waitingCounts, waitingItems, type WaitingKind } from "./waiting";
@@ -121,6 +122,7 @@ export function InboxPanel({ subPath }: PluginNavPanelProps) {
         await live.current.sdk.threads.markRead({ threadId });
       },
       answers: () => live.current.rpc.call("inboxAnswers", {}),
+      attachShots: uploadShots,
       merge: async (environmentId, method) => {
         const result = await live.current.rpc.call("mergePullRequest", { environmentId, method });
         if (!result.ok) throw new Error(result.error ?? "GitHub PR Status did not merge the pull request.");

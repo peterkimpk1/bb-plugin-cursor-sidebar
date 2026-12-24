@@ -117,6 +117,10 @@ function Demo() {
       retryRun: settleThread,
       markSeen: settleThread,
       answers: async () => ({ days: 21, answers: DEMO_ANSWERS }),
+      attachShots: async (_taskId, files) => {
+        await pause();
+        return files.map((file, index) => ({ id: `demo-${index}`, name: file.name }));
+      },
       merge: async (environmentId) => {
         await pause(700);
         drop((item) => item.id === `merge:${environmentId}`);

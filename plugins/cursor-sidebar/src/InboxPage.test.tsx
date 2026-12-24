@@ -34,6 +34,9 @@ const { installTestPluginRuntime } = await import("@get-bb/plugin-sdk/testing/ap
 installTestPluginRuntime();
 const { act, cleanup, fireEvent, render } = await import("@testing-library/react");
 const { InboxPage } = await import("./InboxPage");
+// jsdom draws no images, so a preview only needs an address.
+URL.createObjectURL = () => "blob:preview";
+URL.revokeObjectURL = () => {};
 
 afterEach(() => {
   cleanup();
@@ -94,10 +97,11 @@ interface Calls {
   swept: number;
   auto: InboxAutoChange[];
   threads: string[];
+  attached: { taskId: string; names: string[] }[];
 }
 
 function harness(ask: Ask | null = null) {
-  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], told: [], closed: [], letGo: [], swept: 0, auto: [], threads: [] };
+  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], told: [], closed: [], letGo: [], swept: 0, auto: [], threads: [], attached: [] };
   // What the next press of Refresh finds; a test sets it before pressing.
   const sweep: { result: SweepResult } = { result: { supported: true, cleared: [], failed: [] } };
   const decisions: Decisions = {
@@ -145,6 +149,11 @@ function harness(ask: Ask | null = null) {
         { id: "3", at: 1, by: "owner", kind: "question", title: "Run a", answer: "XLSX", suggested: "CSV", followed: false, threadId: "thr_a", taskKey: null, asked: { kind: "questions", questions: [{ prompt: "Which?", options: [{ label: "CSV", description: null, picked: false }, { label: "XLSX", description: null, picked: true }] }] } },
       ],
     }),
+    attachShots: async (taskId, files) => {
+      if (files.some((file) => file.name === "refused.png")) throw new Error("refused.png was not attached, so nothing was sent.");
+      calls.attached.push({ taskId, names: files.map((file) => file.name) });
+      return files.map((file, index) => ({ id: `ATT${index}`, name: file.name }));
+    },
     merge: async (environmentId, method) => {
       calls.merged.push({ environmentId, method });
     },
@@ -236,6 +245,45 @@ test("declining opens a note in the dock; the note goes with the answer", async 
     fireEvent.submit(form);
   });
   assert.deepEqual(calls.answered, [{ taskId: "id-NM-1", answer: { kind: "decline", note: "Not before the count" } }]);
+});
+
+test("a decline takes pasted and picked screenshots, and links them in the answer", async () => {
+  const { container, calls } = open({ page: "item", id: "task:id-NM-1" });
+  await settle();
+  act(() => dockAction(container, "decline")!.click());
+  const form = container.querySelector<HTMLFormElement>('[data-dock-form="decline"]')!;
+  const png = (name: string) => new dom.window.File(["x"], name, { type: "image/png" });
+  const previews = () => [...form.querySelectorAll("img")].map((image) => image.alt);
+  act(() => void fireEvent.paste(form.querySelector("textarea")!, { clipboardData: { files: [png("image.png")], types: ["Files"] } }));
+  act(() => void fireEvent.change(form.querySelector('input[type="file"]')!, { target: { files: [png("header.png"), png("wrong.png")] } }));
+  assert.deepEqual(previews(), ["image.png", "header.png", "wrong.png"]);
+  // Text copied from a sheet brings a picture along; the text is what was meant.
+  act(() => void fireEvent.paste(form.querySelector("textarea")!, { clipboardData: { files: [png("cells.png")], types: ["text/plain", "Files"] } }));
+  act(() => void fireEvent.drop(form, { dataTransfer: { files: [new dom.window.File(["x"], "notes.pdf", { type: "application/pdf" })], types: ["Files"] } }));
+  assert.match(form.querySelector('[role="alert"]')!.textContent!, /Only PNG/);
+  act(() => form.querySelector<HTMLElement>('[aria-label="Remove wrong.png"]')!.click());
+  assert.deepEqual(previews(), ["image.png", "header.png"]);
+  act(() => void fireEvent.change(form.querySelector("textarea")!, { target: { value: "The header is cut off" } }));
+  await act(async () => void fireEvent.submit(form));
+  assert.deepEqual(calls.attached, [{ taskId: "id-NM-1", names: ["image.png", "header.png"] }]);
+  const answer = calls.answered[0]!.answer as { kind: string; note: string };
+  assert.equal(answer.kind, "decline");
+  assert.match(answer.note, /^The header is cut off\n\n2 screenshots are attached/);
+  assert.match(answer.note, /!\[header\.png\]\(\/api\/v1\/plugins\/tasks\/http\/attachments\/download\?attachmentId=ATT1\)/);
+});
+
+test("a screenshot that cannot be attached stops the answer and keeps the note", async () => {
+  const { container, calls } = open({ page: "item", id: "task:id-NM-1" });
+  await settle();
+  act(() => dockAction(container, "decline")!.click());
+  const form = () => container.querySelector<HTMLFormElement>('[data-dock-form="decline"]')!;
+  act(() => void fireEvent.change(form().querySelector("textarea")!, { target: { value: "See this" } }));
+  act(() => void fireEvent.paste(form(), { clipboardData: { files: [new dom.window.File(["x"], "refused.png", { type: "image/png" })], types: ["Files"] } }));
+  await act(async () => void fireEvent.submit(form()));
+  assert.deepEqual(calls.answered, []);
+  assert.match(container.textContent!, /refused\.png was not attached, so nothing was sent/);
+  assert.equal(form().querySelector("textarea")!.value, "See this");
+  assert.equal(form().querySelectorAll("img").length, 1);
 });
 
 test("a merge is not sent until its confirm step is submitted", async () => {
