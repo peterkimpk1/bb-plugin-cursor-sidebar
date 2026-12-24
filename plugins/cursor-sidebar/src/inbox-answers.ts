@@ -12,6 +12,7 @@ import type { DecisionRow, DecisionsResult } from "./decisions-bridge";
 import { AUTO_NOTE } from "./inbox-auto";
 import { toAsk } from "./inbox-model";
 import { TASKS_PLUGIN_ID } from "./owner-plugins";
+import { withoutShotLinks } from "./task-screenshots";
 
 const askedSchema = z.union([
   z.object({ kind: z.literal("task"), request: z.string() }),
@@ -104,7 +105,7 @@ export function readTaskAnswer(task: Pick<OpenTask, "approval" | "suggested">, c
   };
   const comment = written.find((entry) => entry.kind === "user" && OWNER_LINE.test(entry.body));
   if (comment === undefined) return inThread();
-  const said = comment.body.replace(OWNER_LINE, "").trim();
+  const said = withoutShotLinks(comment.body.replace(OWNER_LINE, ""));
   const verb = OWNER_LINE.exec(comment.body)![1]!.toLowerCase();
   const at = Date.parse(comment.createdAt);
   const by = AUTO_LINE.test(said) ? ("auto" as const) : ("owner" as const);

@@ -211,7 +211,8 @@ export type DockIcon =
 
 /** A step the dock asks for before it acts: a note to write, or a merge to confirm. */
 export type DockForm =
-  | { kind: "note"; label: string; placeholder: string; submit: string; required: boolean }
+  /** `shots`: it takes screenshots, which are kept on the task. */
+  | { kind: "note"; label: string; placeholder: string; submit: string; required: boolean; shots?: true }
   | { kind: "merge"; number: number; base: string | null };
 
 export interface DockAction {
@@ -322,7 +323,7 @@ export function dockFor(item: WaitingItem, ask: Ask | null = null): DockSpec {
             id: "decline",
             label: "Decline…",
             tone: "danger",
-            form: { kind: "note", label: "Why you are declining (optional)", placeholder: "Why, and what would change your mind (optional)", submit: "Decline", required: false },
+            form: { kind: "note", label: "Why you are declining (optional)", placeholder: "Why, and what would change your mind (optional)", submit: "Decline", required: false, shots: true },
           },
         ],
         quiet: taskWaysOut(item.row),
@@ -332,7 +333,7 @@ export function dockFor(item: WaitingItem, ask: Ask | null = null): DockSpec {
         id: "answer",
         label: "Answer…",
         icon: "MessageSquare",
-        form: { kind: "note", label: "Your answer", placeholder: "The pick, in your words", submit: "Send answer", required: true },
+        form: { kind: "note", label: "Your answer", placeholder: "The pick, in your words", submit: "Send answer", required: true, shots: true },
       };
       if (item.row.hasDefaulted) {
         return {

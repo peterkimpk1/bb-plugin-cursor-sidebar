@@ -13,6 +13,7 @@ import { InboxAnswers } from "./InboxAnswers";
 import { InboxAutoPicks } from "./InboxAutoPicks";
 import { InboxItem } from "./InboxItem";
 import { agoLabel, itemLine, sweepNotices, type Ask, type AskResolution, type InboxRoute, type MergeMethod, type Tone } from "./inbox-model";
+import type { TaskShot } from "./task-screenshots";
 import type { Decisions } from "./useDecisions";
 import type { InboxAuto } from "./useInboxAuto";
 import { WAITING_KINDS, WAITING_LABEL, waitingCounts, type WaitingItem, type WaitingKind } from "./waiting";
@@ -40,6 +41,8 @@ export interface InboxHost {
   markSeen(threadId: string): Promise<void>;
   /** What was answered lately, by the owner and by Auto. */
   answers(): Promise<Answers>;
+  /** Keeps screenshots on a task, for the answer to link to. */
+  attachShots(taskId: string, files: readonly File[]): Promise<TaskShot[]>;
   merge(environmentId: string, method: MergeMethod): Promise<void>;
   notify(tone: "success" | "warning", title: string, description?: string): void;
   now(): number;
