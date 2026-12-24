@@ -24,6 +24,7 @@ import { createCloudHostWatcher } from "./cloud-hosts";
 import { registerIconCli } from "./icon-cli";
 import { coerceSidebarView } from "./sidebar-view";
 import { answerResultSchema, createDecisionsBridge, decisionAnswerSchema, decisionsResultSchema, sweepResultSchema } from "./decisions-bridge";
+import { ANSWER_MIGRATIONS, createInboxAnswers, inboxAnswersSchema } from "./inbox-answers";
 import { AUTO_OFF, createInboxAuto, inboxAutoSchema, type InboxAutoState } from "./inbox-auto";
 import { BOTS_PLUGIN_ID, DISCORD_PLUGIN_ID, GITHUB_PR_STATUS_PLUGIN_ID } from "./owner-plugins";
 import { createTaskSearch, findTasksResultSchema } from "./task-search";
@@ -71,6 +72,7 @@ const migrations = [
      json        TEXT NOT NULL,
      updated_at  INTEGER NOT NULL
    )`,
+  ...ANSWER_MIGRATIONS,
 ];
 
 const scopeSchema = z.string().trim().min(1).max(400);
@@ -395,6 +397,11 @@ export const cursorSidebarRpcContract = defineRpcContract({
     input: z.object({ enabled: z.boolean().optional(), questions: z.boolean().optional(), approvals: z.boolean().optional() }).strict(),
     output: inboxAutoSchema,
   },
+  /** What was answered lately, by the owner and by Auto. */
+  inboxAnswers: {
+    input: z.object({}),
+    output: inboxAnswersSchema,
+  },
   listThreadOrders: {
     input: z.object({}),
     output: z.object({
@@ -464,7 +471,16 @@ export default function plugin(bb: BbPluginApi) {
   const db = bb.storage.database();
   bb.storage.migrate(db, migrations);
   const readThreadRuns = createThreadRunReader(bb.sdk);
-  const decisions = createDecisionsBridge(bb.sdk);
+  const inboxAnswers = createInboxAnswers({ sdk: bb.sdk, db, warn: (message) => bb.log.warn(message) });
+  const bridge = createDecisionsBridge(bb.sdk);
+  const decisions: typeof bridge = {
+    ...bridge,
+    async list(fresh) {
+      const result = await bridge.list(fresh);
+      inboxAnswers.observe(result);
+      return result;
+    },
+  };
   const taskSearch = createTaskSearch(bb.sdk);
 
   const readIcons = (): Array<{ projectId: string; icon: string }> =>
@@ -550,8 +566,14 @@ export default function plugin(bb: BbPluginApi) {
     changed: () => bb.realtime.publish(INBOX_AUTO_CHANNEL, {}),
     warn: (message) => bb.log.warn(message),
   });
-  bb.events.on("interaction.pending", ({ thread, interaction }) => inboxAuto.onInteraction(thread, interaction));
-  bb.background.schedule("inbox-auto", "* * * * *", () => inboxAuto.sweep());
+  bb.events.on("interaction.pending", async ({ thread, interaction }) => {
+    inboxAnswers.onInteraction(thread, interaction);
+    await inboxAuto.onInteraction(thread, interaction);
+  });
+  bb.background.schedule("inbox-auto", "* * * * *", async () => {
+    await inboxAuto.sweep();
+    await inboxAnswers.sweep(() => decisions.list(false));
+  });
 
   const readOrders = () => {
     const rows = db
@@ -677,6 +699,9 @@ export default function plugin(bb: BbPluginApi) {
     },
     inboxAuto() {
       return inboxAuto.state();
+    },
+    inboxAnswers() {
+      return inboxAnswers.list();
     },
     setInboxAuto(change) {
       return inboxAuto.set(change);

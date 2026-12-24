@@ -10,7 +10,7 @@ import type { InboxAutoChange } from "../src/inbox-auto";
 import { InboxPage, type InboxHost } from "../src/InboxPage";
 import type { Decisions } from "../src/useDecisions";
 import { WAITING_LABEL, waitingCounts, type WaitingItem } from "../src/waiting";
-import { DEMO_ASKS, DEMO_AUTO_PICKS, DEMO_CHAT, DEMO_ITEMS, DEMO_NOW, DEMO_PROJECTS } from "./fixtures";
+import { DEMO_ANSWERS, DEMO_ASKS, DEMO_AUTO_PICKS, DEMO_CHAT, DEMO_ITEMS, DEMO_NOW, DEMO_PROJECTS } from "./fixtures";
 
 const pause = (ms = 450) => new Promise((resolve) => setTimeout(resolve, ms));
 
@@ -116,6 +116,7 @@ function Demo() {
       sendMessage: settleThread,
       retryRun: settleThread,
       markSeen: settleThread,
+      answers: async () => ({ days: 21, answers: DEMO_ANSWERS }),
       merge: async (environmentId) => {
         await pause(700);
         drop((item) => item.id === `merge:${environmentId}`);

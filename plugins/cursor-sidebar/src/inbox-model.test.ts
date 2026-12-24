@@ -75,6 +75,7 @@ const replyItem = (overrides: Partial<PluginSidebarThread> = {}): WaitingItem =>
 test("the panel's sub-path is the list, one action's list, or one item", () => {
   assert.deepEqual(parseInboxRoute(""), { page: "list", kind: null });
   assert.deepEqual(parseInboxRoute("merge"), { page: "list", kind: "merge" });
+  assert.deepEqual(parseInboxRoute(inboxRoutePath({ page: "answers" })), { page: "answers" });
   assert.deepEqual(parseInboxRoute("nonsense"), { page: "list", kind: null });
   assert.deepEqual(parseInboxRoute("item/thread%3Athr_a1"), { page: "item", id: "thread:thr_a1" });
   // An item id that holds a slash survives the round trip.
