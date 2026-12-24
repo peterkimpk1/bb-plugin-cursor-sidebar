@@ -120,6 +120,7 @@ export function InboxPanel({ subPath }: PluginNavPanelProps) {
       markSeen: async (threadId) => {
         await live.current.sdk.threads.markRead({ threadId });
       },
+      answers: () => live.current.rpc.call("inboxAnswers", {}),
       merge: async (environmentId, method) => {
         const result = await live.current.rpc.call("mergePullRequest", { environmentId, method });
         if (!result.ok) throw new Error(result.error ?? "GitHub PR Status did not merge the pull request.");

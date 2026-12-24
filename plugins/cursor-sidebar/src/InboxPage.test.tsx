@@ -137,6 +137,14 @@ function harness(ask: Ask | null = null) {
     sendMessage: async () => {},
     retryRun: async () => {},
     markSeen: async () => {},
+    answers: async () => ({
+      days: 21,
+      answers: [
+        { id: "1", at: 1, by: "owner", kind: "approval", title: "Dashboard look?", answer: "Declined. needs notes", suggested: "Approve", followed: false, threadId: null, taskKey: "OPS-1", asked: { kind: "task", request: "Three screens." } },
+        { id: "2", at: 1, by: "auto", kind: "decision", title: "Which host?", answer: "Mini", suggested: "Mini", followed: true, threadId: null, taskKey: "OPS-2", asked: { kind: "task", request: "" } },
+        { id: "3", at: 1, by: "owner", kind: "question", title: "Run a", answer: "XLSX", suggested: "CSV", followed: false, threadId: "thr_a", taskKey: null, asked: { kind: "questions", questions: [{ prompt: "Which?", options: [{ label: "CSV", description: null, picked: false }, { label: "XLSX", description: null, picked: true }] }] } },
+      ],
+    }),
     merge: async (environmentId, method) => {
       calls.merged.push({ environmentId, method });
     },
@@ -411,4 +419,23 @@ test("Auto is a switch on the list, and what it answered in the last day is list
   assert.match(picks.textContent ?? "", /was not saved with this answer/);
   act(() => [...picks.querySelectorAll("button")].find((each) => each.textContent === "Open thread")!.click());
   assert.deepEqual(calls.threads, ["thr_a"]);
+});
+
+test("the Answers tab lists what you and Auto answered, filters it, and opens a row on what was asked", async () => {
+  const { container } = open({ page: "answers" });
+  await settle();
+  const answers = container.querySelector("[data-inbox-answers]")!;
+  assert.match(answers.textContent ?? "", /you answered 2 and Auto 1\. You went with the suggestion 0 of 2 times\./);
+  assert.equal(container.querySelectorAll("[data-inbox-row]").length, 0, "what waits is on the other tabs");
+  const rows = () => [...answers.querySelectorAll<HTMLElement>("[aria-expanded]")];
+  const chip = (label: string) => [...answers.querySelectorAll<HTMLElement>("[aria-pressed]")].find((each) => each.textContent!.startsWith(label))!;
+  assert.equal(rows().length, 3);
+  act(() => chip("Auto").click());
+  assert.deepEqual(rows().map((each) => each.textContent!.includes("Which host?")), [true]);
+  act(() => chip("Not the suggestion").click());
+  assert.equal(rows().length, 2);
+  act(() => rows()[0]!.click());
+  assert.match(answers.textContent ?? "", /Your answerDeclined\. needs notesSuggested: Approve/);
+  act(() => rows()[1]!.click());
+  assert.equal(answers.querySelector("[data-picked]")?.textContent, "XLSXYou picked this");
 });

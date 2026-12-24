@@ -7,7 +7,9 @@
 import { useCallback, useEffect, useId, useRef, useState, type ComponentType, type ReactNode } from "react";
 import { Icon } from "@/components/ui/icon";
 import { cn } from "@/lib/utils";
+import type { InboxAnswers as Answers } from "./inbox-answers";
 import type { InboxAutoChange, InboxAutoState } from "./inbox-auto";
+import { InboxAnswers } from "./InboxAnswers";
 import { InboxAutoPicks } from "./InboxAutoPicks";
 import { InboxItem } from "./InboxItem";
 import { agoLabel, itemLine, sweepNotices, type Ask, type AskResolution, type InboxRoute, type MergeMethod, type Tone } from "./inbox-model";
@@ -36,6 +38,8 @@ export interface InboxHost {
   /** Run a failed turn again. */
   retryRun(threadId: string): Promise<void>;
   markSeen(threadId: string): Promise<void>;
+  /** What was answered lately, by the owner and by Auto. */
+  answers(): Promise<Answers>;
   merge(environmentId: string, method: MergeMethod): Promise<void>;
   notify(tone: "success" | "warning", title: string, description?: string): void;
   now(): number;
@@ -61,7 +65,7 @@ export function InboxPage({
   if (route.page === "item") {
     return <InboxItem id={route.id} items={items} decisions={decisions} settling={settling} host={host} />;
   }
-  return <InboxList kind={route.kind} items={items} decisions={decisions} auto={auto} settling={settling} host={host} />;
+  return <InboxList kind={route.page === "answers" ? null : route.kind} answers={route.page === "answers"} items={items} decisions={decisions} auto={auto} settling={settling} host={host} />;
 }
 
 const TONE_TEXT: Record<Tone, string> = {
@@ -81,6 +85,7 @@ const KIND_ICON: Record<WaitingKind, Parameters<typeof Icon>[0]["name"]> = {
 
 function InboxList({
   kind,
+  answers,
   items,
   decisions,
   auto,
@@ -88,6 +93,8 @@ function InboxList({
   host,
 }: {
   kind: WaitingKind | null;
+  /** The Answers tab, in place of what waits. */
+  answers: boolean;
   items: readonly WaitingItem[];
   decisions: Decisions;
   auto: InboxAuto;
@@ -179,7 +186,7 @@ function InboxList({
             aria-label="Show one action"
             className="cs-inbox-tabs -mb-px flex gap-1 overflow-x-auto pt-3 [scrollbar-width:none] max-md:gap-0 max-md:pr-8 [&::-webkit-scrollbar]:hidden"
           >
-            <FilterTab label="All" count={counts.all} current={kind === null} onPress={() => host.go({ page: "list", kind: null })} />
+            <FilterTab label="All" count={counts.all} current={kind === null && !answers} onPress={() => host.go({ page: "list", kind: null })} />
             {WAITING_KINDS.map((entry) => (
               <FilterTab
                 key={entry}
@@ -190,46 +197,53 @@ function InboxList({
                 onPress={() => host.go({ page: "list", kind: entry })}
               />
             ))}
+            <FilterTab label="Answers" count={null} current={answers} onPress={() => host.go({ page: "answers" })} />
           </nav>
         </div>
       </header>
 
       <div ref={list} className="min-h-0 flex-1 overflow-y-auto" data-inbox-list="">
         <div className="mx-auto w-full max-w-6xl px-6 pb-10 max-md:px-2">
-          {state.status === "unavailable" ? <Notice>Decisions and approvals need the Opsdesk plugin. Runs and pull requests still show here.</Notice> : null}
-          {state.status === "ready" && state.refreshError !== null ? (
-            <Notice title={state.refreshError}>Couldn’t refresh decisions; showing the list from {clock(state.checkedAt)}. It retries on its own.</Notice>
-          ) : null}
-          {unreadProjects.map((project) => (
-            <Notice key={project.projectId} title={project.error ?? undefined}>
-              Couldn’t read {project.name}’s decisions just now. It retries on its own.
-            </Notice>
-          ))}
-
-          {auto.state?.enabled ? (
-            <AutoNotice state={auto.state} set={auto.set} host={host} />
-          ) : null}
-
-          {shown.length === 0 ? (
-            <EmptyList kind={kind} settling={settling} onShowAll={() => host.go({ page: "list", kind: null })} />
+          {answers ? (
+            <InboxAnswers host={host} />
           ) : (
-            groups.map((group) => (
-              <section key={group.kind} aria-label={WAITING_LABEL[group.kind]} data-inbox-kind={group.kind} className="pt-5">
-                {kind === null ? (
-                  <h2 className="flex items-center gap-2 px-3 pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
-                    {WAITING_LABEL[group.kind]}
-                    <span className="tabular-nums opacity-70">{group.items.length}</span>
-                  </h2>
-                ) : null}
-                <ul className="flex flex-col">
-                  {group.items.map((item) => (
-                    <InboxRow key={item.id} item={item} now={now} host={host} />
-                  ))}
-                </ul>
-              </section>
-            ))
+            <>
+              {state.status === "unavailable" ? <Notice>Decisions and approvals need the Opsdesk plugin. Runs and pull requests still show here.</Notice> : null}
+              {state.status === "ready" && state.refreshError !== null ? (
+                <Notice title={state.refreshError}>Couldn’t refresh decisions; showing the list from {clock(state.checkedAt)}. It retries on its own.</Notice>
+              ) : null}
+              {unreadProjects.map((project) => (
+                <Notice key={project.projectId} title={project.error ?? undefined}>
+                  Couldn’t read {project.name}’s decisions just now. It retries on its own.
+                </Notice>
+              ))}
+
+              {auto.state?.enabled ? (
+                <AutoNotice state={auto.state} set={auto.set} host={host} />
+              ) : null}
+
+              {shown.length === 0 ? (
+                <EmptyList kind={kind} settling={settling} onShowAll={() => host.go({ page: "list", kind: null })} />
+              ) : (
+                groups.map((group) => (
+                  <section key={group.kind} aria-label={WAITING_LABEL[group.kind]} data-inbox-kind={group.kind} className="pt-5">
+                    {kind === null ? (
+                      <h2 className="flex items-center gap-2 px-3 pb-1.5 text-xs font-medium uppercase tracking-wide text-muted-foreground">
+                        {WAITING_LABEL[group.kind]}
+                        <span className="tabular-nums opacity-70">{group.items.length}</span>
+                      </h2>
+                    ) : null}
+                    <ul className="flex flex-col">
+                      {group.items.map((item) => (
+                        <InboxRow key={item.id} item={item} now={now} host={host} />
+                      ))}
+                    </ul>
+                  </section>
+                ))
+              )}
+              {kind === null ? <InboxAutoPicks picks={auto.state?.recent ?? []} now={now} host={host} /> : null}
+            </>
           )}
-          {kind === null ? <InboxAutoPicks picks={auto.state?.recent ?? []} now={now} host={host} /> : null}
         </div>
       </div>
     </div>
@@ -315,7 +329,8 @@ function FilterTab({
   onPress,
 }: {
   label: string;
-  count: number;
+  /** Null for a tab that counts nothing. */
+  count: number | null;
   current: boolean;
   urgent?: boolean;
   onPress: () => void;
@@ -327,7 +342,7 @@ function FilterTab({
       type="button"
       ref={current ? intoView : undefined}
       aria-current={current ? "page" : undefined}
-      aria-label={`${label}: ${count}${urgent ? ", some overdue" : ""}`}
+      aria-label={count === null ? label : `${label}: ${count}${urgent ? ", some overdue" : ""}`}
       onClick={onPress}
       className={cn(
         "inline-flex h-9 shrink-0 items-center gap-1.5 border-b-2 px-2.5 text-sm font-medium transition-colors duration-150 ease-out motion-reduce:transition-none max-md:h-11",
@@ -338,7 +353,7 @@ function FilterTab({
       )}
     >
       {label}
-      {count > 0 ? (
+      {count !== null && count > 0 ? (
         <span aria-hidden="true" className={cn("text-xs tabular-nums", urgent ? "text-destructive" : "text-muted-foreground")}>
           {count}
         </span>

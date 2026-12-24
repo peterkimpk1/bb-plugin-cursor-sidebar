@@ -1,6 +1,7 @@
 // Synthetic Inbox items for the demo: one of every kind the dock answers.
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import type { AutoPick } from "../src/inbox-auto";
+import type { InboxAnswer } from "../src/inbox-answers";
 import type { Ask } from "../src/inbox-model";
 import type { MergeReady } from "../src/merge-ready";
 import type { DecisionRow } from "../src/server";
@@ -122,6 +123,16 @@ export const DEMO_AUTO_PICKS: AutoPick[] = [
   { at: DEMO_NOW - 12 * 60_000, title: "Tidy the restock toolbar", answer: "Keep one row", threadId: "thr_restock", taskKey: null, asked: { kind: "questions", questions: [{ prompt: "The toolbar wraps on small screens. How should it fit?", options: [{ label: "Keep one row", description: "Moves the last two buttons into a menu." }, { label: "Let it wrap", description: "Two rows on a phone, nothing hidden." }, { label: "Icons only", description: null }] }] } },
   { at: DEMO_NOW - 95 * 60_000, title: "Round counts to whole units?", answer: "Yes, round down", threadId: "thr_count", taskKey: "OPS-398", asked: { kind: "task", request: "**What changed:** two sites count in half cases, so totals end in .5.\n\n- Rounding down keeps the sheet in step with the system\n- Rounding up would overstate stock by about 40 units\n\n**What I need:** a yes to round every count down." } },
   { at: DEMO_NOW - 4 * 60 * 60_000, title: "Seat pricing copy", answer: "Short version", threadId: "thr_restock", taskKey: null, asked: null },
+];
+
+export const DEMO_ANSWERS: InboxAnswer[] = [
+  { id: "a1", at: DEMO_NOW - 95 * 60_000, by: "auto", kind: "decision", title: "Round counts to whole units?", answer: "Yes, round down", suggested: "Yes, round down", followed: true, threadId: "thr_count", taskKey: "OPS-398", asked: { kind: "task", request: "Two sites count in half cases, so totals end in .5." } },
+  {
+    id: "a2", at: DEMO_NOW - 3 * 60 * 60_000, by: "owner", kind: "question", title: "Tidy the restock toolbar", answer: "Let it wrap", suggested: "Keep one row", followed: false, threadId: "thr_restock", taskKey: null,
+    asked: { kind: "questions", questions: [{ prompt: "The toolbar wraps on small screens. How should it fit?", options: [{ label: "Keep one row", description: "Moves the last two buttons into a menu.", picked: false }, { label: "Let it wrap", description: "Two rows on a phone, nothing hidden.", picked: true }] }] },
+  },
+  { id: "a3", at: DEMO_NOW - 26 * 60 * 60_000, by: "owner", kind: "approval", title: "One more review of the count sheet?", answer: "Approved", suggested: "Approve", followed: true, threadId: "thr_count", taskKey: "OPS-391", asked: { kind: "task", request: "The last review found a real bug, now fixed." } },
+  { id: "a4", at: DEMO_NOW - 50 * 60 * 60_000, by: "owner", kind: "approval", title: "Dashboard per site, sign off on the look?", answer: "Declined. Needs notes for each site", suggested: "Approve", followed: false, threadId: null, taskKey: "OPS-377", asked: { kind: "task", request: "Three screens, one per site." } },
 ];
 
 export const DEMO_CHAT: Record<string, { who: "you" | "agent"; text: string }[]> = {

@@ -111,6 +111,7 @@ test("a decision takes its default and says so; approvals and decisions with no 
       row("NM-3", { kind: "approval", defaultPick: "Roll it out" }),
       row("NM-4", { defaultPick: null }),
       row("NM-5", { hasDefaulted: true }),
+      row("NM-6", { defaultPick: "Hold it until Peter picks 1 or 2, pending his answer" }),
     ],
   });
   await auto.sweep();

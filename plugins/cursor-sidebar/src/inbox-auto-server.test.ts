@@ -29,6 +29,9 @@ test("the plugin server saves the switch, answers a new question from its event,
         callRpc: async ({ method, input }: { method: string; input: { taskId?: string } }) => {
           if (method === "listProjects") return { projects: [{ id: "proj", name: "p", hasTasksProject: true }] };
           if (method === "getDecisions") return { rows: answered.length === 0 ? [decision] : [], undelivered: [] };
+          if (method === "listLabels") return { labels: [] };
+          if (method === "listComments") return { comments: [{ id: "c", kind: "user", createdAt: new Date().toISOString(), body: "**Peter decided:** Mini (the default, taken automatically: the owner's Inbox is set to take the first answer)" }] };
+          assert.equal(method, "answerDecision");
           answered.push(input.taskId!);
           return { ok: true, error: null, delivery: null };
         },
@@ -59,6 +62,10 @@ test("the plugin server saves the switch, answers a new question from its event,
   const state = (await harness.callRpc("inboxAuto", {})) as { enabled: boolean; recent: { answer: string }[] };
   assert.equal(state.enabled, true);
   assert.deepEqual(state.recent.map((pick) => pick.answer).sort(), ["CSV", "Mini"]);
+
+
+  const { answers } = (await harness.callRpc("inboxAnswers", {})) as { answers: { by: string; taskKey: string; answer: string }[] };
+  assert.deepEqual(answers.map(({ by, taskKey, answer }) => [by, taskKey, answer]), [["auto", "NM-1", "Mini"]]);
 
   await harness.callRpc("setInboxAuto", { enabled: false });
   await ask("int-3");

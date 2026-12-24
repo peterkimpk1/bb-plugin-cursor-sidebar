@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { reservedApproval } from "./inbox-auto-rules";
+import { reservedApproval, waitsForAnswer } from "./inbox-auto-rules";
 
 const rule = (title: string, request = "") => reservedApproval({ title, request, summary: "" });
 
@@ -21,4 +21,29 @@ test("a second ask beside the review, a sign-off, or a pick still waits", () => 
   assert.equal(rule("One more review of the menu: sign off on the look?"), "taste");
   assert.equal(rule("Decision: run a fourth review of the menu, or park it?"), "not-a-yes");
   assert.equal(rule("Approve a fourth review of the menu", "Owner words: required"), "owner-words");
+});
+
+test("a default that only waits for an answer is not one to take", () => {
+  for (const pick of [
+    "Hold `NM-1` unsealed until Peter selects Option 1 or Option 2.",
+    "Keep the merge blocked and do not run a sixth review without Peter's explicit approval.",
+    "Hold the unchanged candidate pending explicit authorization.",
+    "hold until Emma confirms",
+  ]) assert.equal(waitsForAnswer(pick), true, pick);
+  for (const pick of ["Hold #5422 and review the calculations together with the drawer", "A. Run the review once more on the same commit", "Ship without the badge"]) {
+    assert.equal(waitsForAnswer(pick), false, pick);
+  }
+});
+
+test("reviews up to the sixth are approved; from the seventh on the owner is asked", () => {
+  assert.equal(rule("Approve a sixth review of the sales menu? (PR #5159)"), null);
+  assert.equal(rule("Allow a 6th review of PR 5380?"), null);
+  for (const title of ["run a seventh review on the page help fixes? (PR #5021)", "Approve a seventh and last review for the new right sheet?", "run a ninth review on two fixes?", "Allow a 12th review of PR #5095?"]) {
+    assert.equal(rule(title), "owner-words", title);
+  }
+});
+
+test("the size of a pull request needs no owner", () => {
+  assert.equal(rule("Approve PR #5159 (share the sales menu) above the 2,500-line size limit"), null);
+  assert.equal(rule("may the Dashboard PR stay one PR at 4,744 changed lines? (PR #4883)"), null);
 });

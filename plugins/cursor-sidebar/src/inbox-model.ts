@@ -9,8 +9,8 @@ import { WAITING_KINDS, type WaitingItem, type WaitingKind } from "./waiting";
 
 // Routes ---------------------------------------------------------------------
 
-/** The list (every action, or one), or one item's page. */
-export type InboxRoute = { page: "list"; kind: WaitingKind | null } | { page: "item"; id: string };
+/** The list (every action, or one), what was answered, or one item's page. */
+export type InboxRoute = { page: "list"; kind: WaitingKind | null } | { page: "answers" } | { page: "item"; id: string };
 
 function decoded(segment: string): string {
   try {
@@ -24,6 +24,7 @@ function decoded(segment: string): string {
 export function parseInboxRoute(subPath: string): InboxRoute {
   const segments = subPath.split("/").filter((segment) => segment !== "").map(decoded);
   if (segments[0] === "item" && segments.length > 1) return { page: "item", id: segments.slice(1).join("/") };
+  if (segments[0] === "answers") return { page: "answers" };
   const kind = WAITING_KINDS.find((entry) => entry === segments[0]);
   return { page: "list", kind: kind ?? null };
 }
@@ -31,6 +32,7 @@ export function parseInboxRoute(subPath: string): InboxRoute {
 /** Unencoded segments, as `toPluginPanel` takes them. */
 export function inboxRoutePath(route: InboxRoute): string {
   if (route.page === "item") return `item/${route.id}`;
+  if (route.page === "answers") return "answers";
   return route.kind ?? "";
 }
 
