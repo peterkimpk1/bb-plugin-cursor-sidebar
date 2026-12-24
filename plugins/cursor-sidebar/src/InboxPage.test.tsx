@@ -386,7 +386,7 @@ test("Auto is a switch on the list, and what it answered in the last day is list
   });
   await settle();
   const [toggle, questions, approvals] = [...container.querySelectorAll<HTMLElement>("[role=switch]")];
-  assert.deepEqual([toggle, questions, approvals].map((each) => [each!.textContent, each!.getAttribute("aria-checked")]), [["Auto", "true"], ["Answer multiple choice", "true"], ["Approve all but taste", "false"]]);
+  assert.deepEqual([toggle, questions, approvals].map((each) => [each!.getAttribute("aria-label"), each!.getAttribute("aria-checked")]), [["Auto", "true"], ["Auto-answer questions", "true"], ["Auto-approve requests", "false"]]);
   await act(async () => toggle!.click());
   await act(async () => questions!.click());
   await act(async () => approvals!.click());
