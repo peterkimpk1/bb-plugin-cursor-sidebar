@@ -43,6 +43,20 @@ test("reviews up to the sixth are approved; from the seventh on the owner is ask
   }
 });
 
+test("shipping with a review's findings still open waits for the owner", () => {
+  for (const title of [
+    "ship page help with four small known limits, with no more reviews? (PR #5021)",
+    "accept three known limits for long sales documents and finish? (PR #5298)",
+    "Approve the new right sheet on its tests, without a clean review?",
+    "Merge PR #1 and skip the last review?",
+  ]) assert.equal(rule(title), "owner-words", title);
+  for (const title of [
+    "Approve fixing five review findings on NM-4366 (service speed-up) and a fourth review?",
+    "allow one more review of the METRC matching speedup, since the clean fourth one did not count (NM-4355)?",
+    "fix one P1 and allow a fourth review for the METRC matching speedup (NM-4355)?",
+  ]) assert.equal(rule(title), null, title);
+});
+
 test("the size of a pull request needs no owner", () => {
   assert.equal(rule("Approve PR #5159 (share the sales menu) above the 2,500-line size limit"), null);
   assert.equal(rule("may the Dashboard PR stay one PR at 4,744 changed lines? (PR #4883)"), null);
