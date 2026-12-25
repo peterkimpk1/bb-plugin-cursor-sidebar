@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { DatabaseSync } from "node:sqlite";
 import { test } from "node:test";
-import { AUTO_APPROVED_NOTE, AUTO_NOTE } from "./inbox-auto";
+import { AUTO_APPROVED_NOTE, AUTO_NOTE, AUTO_REVIEW_NOTE } from "./inbox-auto";
 import { ANSWER_MIGRATIONS, createInboxAnswers, readQuestionAnswer, readTaskAnswer } from "./inbox-answers";
 
 const T0 = Date.parse("2026-12-24T12:00:00Z");
@@ -16,6 +16,7 @@ const read = (task: typeof approval | typeof decision, ...comments: ReturnType<t
 test("an answer written by the Inbox says who gave it and whether it was the suggestion", () => {
   assert.deepEqual(read(approval, comment("**Peter approved.**")), ["owner", "Approved", true]);
   assert.deepEqual(read(approval, comment(`**Peter approved.** ${AUTO_APPROVED_NOTE}`)), ["auto", "Approved", true]);
+  assert.deepEqual(read(approval, comment(`**Peter approved.** ${AUTO_REVIEW_NOTE}`)), ["auto", "Approved", true]);
   assert.deepEqual(read(approval, comment("**Peter declined.** needs notes")), ["owner", "Declined. needs notes", false]);
   assert.deepEqual(read(decision, comment("**Peter decided:** Ship it (the default).")), ["owner", "Ship it", true]);
   assert.deepEqual(read(decision, comment("**Peter decided:** Ship it (the default, taken automatically: the owner's Inbox is set to take the first answer)")), ["auto", "Ship it", true]);

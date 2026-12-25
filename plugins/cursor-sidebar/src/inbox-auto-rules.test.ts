@@ -20,7 +20,6 @@ test("a second ask beside the review, a sign-off, or a pick still waits", () => 
   assert.equal(rule("Allow a fourth review of the menu, delete the old rows"), "owner-words");
   assert.equal(rule("One more review of the menu: sign off on the look?"), "taste");
   assert.equal(rule("Decision: run a fourth review of the menu, or park it?"), "not-a-yes");
-  assert.equal(rule("Approve a fourth review of the menu", "Owner words: required"), "owner-words");
 });
 
 test("a default that only waits for an answer is not one to take", () => {
@@ -65,6 +64,29 @@ test("a request to accept a serious finding waits, even when the title does not 
   assert.equal(rule(title, "Yes: I record all four as accepted, then push."), "owner-words");
   assert.equal(rule(title, "The review found one P1. It is fixed, and its test passes."), null);
   assert.equal(rule("Approve a fifth review of PR #1?", "The fourth review rated it P1. It is fixed."), null);
+});
+
+test("a third to sixth review is allowed by the owner's rule, even when the agent asks for the owner's words", () => {
+  const line = "This has no default.\n\nOwner words: required\nAsker: thr_a";
+  for (const title of [
+    "allow a sixth review of the Ledger drawer's cost card, part 1 of 4 (NM-4460)?",
+    "Run a fourth review on the new badges, stats and table rows? (PS-F6, PR #5572)",
+    "allow a 5th review of PR #5455, needed only because it must merge current main?",
+    "allow a sixth, last review of the METRC matching speedup (NM-4355)?",
+  ]) assert.equal(rule(title, line), null, title);
+  for (const title of [
+    "allow a seventh review of PR #5455?",
+    "allow one more review of the drawer?",
+    "Merge the type sizes work without a finished review?",
+    "one review of the security fix in the git hooks change (NM-4334)?",
+    "Approve a fourth review of the menu and send the team email",
+  ]) assert.equal(rule(title, line), "owner-words", title);
+});
+
+test("a review of invoice or payment code is still a review", () => {
+  assert.equal(rule("allow one more review of the production jobs and invoice import change? (NM-4369, PR #5465)"), null);
+  assert.equal(rule("allow one last review, by Gemini, of the production jobs and invoice import change?"), null);
+  assert.equal(rule("allow one more review of the menu and then email the client?"), "owner-words");
 });
 
 test("the size of a pull request needs no owner", () => {
