@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { test } from "node:test";
-import { AUTO_APPROVED_NOTE, AUTO_NOTE, AUTO_OFF, inboxAutoSchema, createInboxAuto, firstAnswer, type InboxAutoState } from "./inbox-auto";
+import { AUTO_APPROVED_NOTE, AUTO_NOTE, AUTO_OFF, AUTO_REVIEW_NOTE, inboxAutoSchema, createInboxAuto, firstAnswer, type InboxAutoState } from "./inbox-auto";
 
 const option = (label: string) => ({ label, value: `v:${label}` });
 const question = (id: string, labels: string[], overrides: object = {}) => ({
@@ -149,10 +149,15 @@ test("with approvals on, Auto approves and says nobody read it; taste sign-offs 
       approval("NM-3", "Approve the team update"),
       approval("NM-4", "Choose the recovery path"),
       approval("NM-5", "Approve the rollout", { request: "Why it matters.\n\nOwner words: required" }),
+      approval("NM-6", "Approve the second rollout"),
     ],
   });
   await auto.sweep();
-  assert.deepEqual(answered, [{ projectId: "proj", taskId: "id-NM-1", answer: { kind: "approve", note: AUTO_APPROVED_NOTE } }] as never);
+  assert.deepEqual(answered, [
+    // A review is covered by the owner's standing rule, so the agent is told not to ask again.
+    { projectId: "proj", taskId: "id-NM-1", answer: { kind: "approve", note: AUTO_REVIEW_NOTE } },
+    { projectId: "proj", taskId: "id-NM-6", answer: { kind: "approve", note: AUTO_APPROVED_NOTE } },
+  ] as never);
   assert.equal(state().recent[0]?.answer, "Approved");
 });
 

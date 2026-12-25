@@ -36,9 +36,21 @@ const SHIPS_AS_IS =
 /** The same ask when only the request says it: a serious finding is to be accepted, not fixed. */
 const ACCEPTS_FINDING =
   /\brated (?:it|them|this|these|both|all\b[^.]{0,20}) (?:a )?P[01]\b|\b(?:findings?|limits?|risks?|P[01]s?)\b[^.\n]{0,40}\b(?:is|are|be|as) (?:recorded as )?accepted\b|\brecord\b[^.\n]{0,40}\bas accepted\b/i;
-const REVIEW_SUBJECT = /(\breviews?(?: reads?)?) (?:of|for|on)\b[^,;?]*?(?= and\b|[,;?]|$)/i;
+const REVIEW_SUBJECT =
+  /(\breviews?(?: reads?)?)(?:,? by [\w-]+,?)? (?:of|for|on)\b[^,;?]*?(?= and (?:also |then |to )*(?:send|e-?mail|post|messag|announc|forward|publish|pay|buy|purchas|spend|refund|bill|delet|drop|purg|wip|truncat|eras|destroy|force|merg|ship|releas|sign|revok|provid)\w*\b|[,;?]|$)/i;
+/**
+ * A review the owner has already allowed by number (2026-12-24: "Up to 6
+ * reviews, then ask me"). Agents mark these `Owner words: required` too, to
+ * reach a person; the owner's own rule answers them.
+ */
+const ALLOWED_REVIEW = /\b(?:third|fourth|fifth|sixth|[3-6](?:rd|th))\b(?:, (?:and )?last\b)?[^,;?.]*?\breviews?\b/i;
 
 export type Reserved = "taste" | "owner-words" | "not-a-yes";
+
+/** Whether an approval asks for one more review, which the owner's standing rule covers up to the sixth. */
+export function asksForReview(title: string): boolean {
+  return EXTRA_REVIEW.test(title);
+}
 
 /** Why an approval must wait for the owner; null when Auto may approve it. */
 export function reservedApproval(row: { title: string; request: string; summary: string }): Reserved | null {
@@ -48,7 +60,7 @@ export function reservedApproval(row: { title: string; request: string; summary:
   if (TASTE_TITLE.test(title) || (!extraReview && TASTE_TEXT.test(text))) return "taste";
   if (extraReview && PAST_REVIEW_LIMIT.test(title)) return "owner-words";
   if (SHIPS_AS_IS.test(row.title) || (!extraReview && ACCEPTS_FINDING.test(text))) return "owner-words";
-  if (RESERVED.test(title) || RESERVED_TEXT.test(text) || OWNER_WORDS_LINE.test(text)) return "owner-words";
+  if (RESERVED.test(title) || RESERVED_TEXT.test(text) || (OWNER_WORDS_LINE.test(text) && !(extraReview && ALLOWED_REVIEW.test(title)))) return "owner-words";
   if (NOT_A_YES.test(title)) return "not-a-yes";
   return null;
 }

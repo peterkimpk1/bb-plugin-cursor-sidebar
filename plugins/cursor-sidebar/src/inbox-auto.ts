@@ -12,7 +12,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import type { DecisionAnswer, DecisionRow, DecisionsResult } from "./decisions-bridge";
-import { asksForTaste, reservedApproval, waitsForAnswer } from "./inbox-auto-rules";
+import { asksForReview, asksForTaste, reservedApproval, waitsForAnswer } from "./inbox-auto-rules";
 import { toAsk, type AskResolution } from "./inbox-model";
 
 /** What was asked, kept with the answer: by the time the owner looks, the run or the task has moved on. */
@@ -61,6 +61,10 @@ export const AUTO_NOTE =
 
 export const AUTO_APPROVED_NOTE =
   "Approved automatically: the owner's Inbox is set to approve everything except taste sign-offs, and nobody read this one. It covers only what this task asks. It does not cover credentials, payments, emails or posts to people, deleting production data, force-pushes or publishing. If this needs one of those, file a new approval with the line `Owner words: required`.";
+
+/** Said of a review, so the asking agent runs it instead of filing the same request again for a person to read. */
+export const AUTO_REVIEW_NOTE =
+  "Approved automatically: the owner's Inbox allows up to six reviews of a pull request, by the owner's standing rule of 2026-12-24 (\"Up to 6 reviews, then ask me\"). That rule is the owner's own words, so run the review and do not file this again. It covers this review and the fixes this task names, nothing else. A seventh review needs a new approval with the number in its title.";
 
 /**
  * The first answer to a run's question, or null when Auto must leave it. Every
@@ -184,7 +188,7 @@ export function createInboxAuto({
       for (const row of rows) {
         if (row.kind === "approval") {
           if (!read().approvals || reservedApproval(row) !== null) continue;
-          await answer(projectId, row, "Approved", { kind: "approve", note: AUTO_APPROVED_NOTE });
+          await answer(projectId, row, "Approved", { kind: "approve", note: asksForReview(row.title) ? AUTO_REVIEW_NOTE : AUTO_APPROVED_NOTE });
           continue;
         }
         // One that already went ahead with its default has nothing left to take.
