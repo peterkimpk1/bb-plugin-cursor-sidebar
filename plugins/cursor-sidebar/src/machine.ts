@@ -44,7 +44,7 @@ export function machineOfThread(
   return { key: id, name: shortMachineName(thread.host?.name) ?? id, kind: machineKind(thread.host?.name) };
 }
 
-/** A machine the list's threads run on, and how many have a turn running there now. */
+/** A machine the list's threads run on, and how many have work running there now. */
 export interface MachineTally extends ThreadMachine {
   working: number;
 }
