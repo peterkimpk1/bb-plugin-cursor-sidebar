@@ -34,12 +34,19 @@ test("a default that only waits for an answer is not one to take", () => {
   }
 });
 
-test("reviews up to the sixth are approved; from the seventh on the owner is asked", () => {
-  assert.equal(rule("Approve a sixth review of the sales menu? (PR #5159)"), null);
-  assert.equal(rule("Allow a 6th review of PR 5380?"), null);
-  for (const title of ["run a seventh review on the page help fixes? (PR #5021)", "Approve a seventh and last review for the new right sheet?", "run a ninth review on two fixes?", "Allow a 12th review of PR #5095?"]) {
-    assert.equal(rule(title), "owner-words", title);
-  }
+test("extra reviews have no limit", () => {
+  for (const title of [
+    "Approve a sixth review of the sales menu? (PR #5159)",
+    "Approve a seventh review of PR #5695?",
+    "Approve a ninth and last review of PR #5579?",
+    "Approve an eleventh review of PR #5579, now a smaller part 1?",
+    "run review 11 (an eleventh review) on PR #5052 after its source conflict with main?",
+    "Approve a twelfth review of PR #5579, without the \u2265 guess?",
+    "Allow a 21st review of the payments page?",
+    "Approve a thirteenth review of the invoice import?",
+  ]) assert.equal(rule(title), null, title);
+  assert.equal(rule("Approve a twelfth review of the menu and send the team email"), "owner-words");
+  assert.equal(rule("Merge PR #1 without a twelfth review?"), "owner-words");
 });
 
 test("shipping with a review's findings still open waits for the owner", () => {
@@ -66,17 +73,20 @@ test("a request to accept a serious finding waits, even when the title does not 
   assert.equal(rule("Approve a fifth review of PR #1?", "The fourth review rated it P1. It is fixed."), null);
 });
 
-test("a third to sixth review is allowed by the owner's rule, even when the agent asks for the owner's words", () => {
+test("an extra review is allowed by the owner's rule, even when the agent asks for the owner's words", () => {
   const line = "This has no default.\n\nOwner words: required\nAsker: thr_a";
   for (const title of [
     "allow a sixth review of the Ledger drawer's cost card, part 1 of 4 (NM-4460)?",
     "Run a fourth review on the new badges, stats and table rows? (PS-F6, PR #5572)",
     "allow a 5th review of PR #5455, needed only because it must merge current main?",
     "allow a sixth, last review of the METRC matching speedup (NM-4355)?",
+    "allow a seventh review of PR #5455?",
+    "Approve a twelfth review of PR #5579?",
+    "allow one more review of the drawer?",
+    "fix four review findings on the Ledger Products PR, then up to two more reviews? (PR #5487)",
   ]) assert.equal(rule(title, line), null, title);
   for (const title of [
-    "allow a seventh review of PR #5455?",
-    "allow one more review of the drawer?",
+    "Merge the last change before its review?",
     "Merge the type sizes work without a finished review?",
     "one review of the security fix in the git hooks change (NM-4334)?",
     "Approve a fourth review of the menu and send the team email",

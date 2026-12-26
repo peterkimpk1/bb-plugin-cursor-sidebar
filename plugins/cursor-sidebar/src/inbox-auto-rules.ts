@@ -24,9 +24,8 @@ const OWNER_WORDS_LINE = /^\W*Owner words:\W*required\b/im;
  * nothing about the ask: "a fourth review of the payments page" is no payment.
  * So the subject is cut from the title, up to where a second ask could start.
  */
-const EXTRA_REVIEW = /\b(?:(?:one|an?) (?:more|extra|additional|last|final)|another|extra|additional|covering|final|last|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|\d+th)\b[^,;?.]*?\breviews?\b/i;
-/** The owner allows six reviews of a pull request; the seventh is theirs to allow (2026-12-24). */
-const PAST_REVIEW_LIMIT = /\b(?:seventh|eighth|ninth|tenth|eleventh|twelfth|(?:[7-9]|[1-9]\d+)th|(?:review|read) (?:[7-9]|[1-9]\d+))\b/i;
+const EXTRA_REVIEW =
+  /\b(?:(?:one|two|three|an?|\d+) (?:more|extra|additional|last|final)|another|extra|additional|covering|final|last|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|(?:thir|four|fif|six|seven|eigh|nine)teenth|twentieth|\d+(?:st|nd|rd|th))\b[^,;?.]*?\breviews?\b/i;
 /**
  * Ending reviews early, or shipping with what a review found still open, is a
  * judgement of the risk, not one more review: it stays the owner's.
@@ -39,17 +38,28 @@ const ACCEPTS_FINDING =
 const REVIEW_SUBJECT =
   /(\breviews?(?: reads?)?)(?:,? by [\w-]+,?)? (?:of|for|on)\b[^,;?]*?(?= and (?:also |then |to )*(?:send|e-?mail|post|messag|announc|forward|publish|pay|buy|purchas|spend|refund|bill|delet|drop|purg|wip|truncat|eras|destroy|force|merg|ship|releas|sign|revok|provid)\w*\b|[,;?]|$)/i;
 /**
- * A review the owner has already allowed by number (2026-12-24: "Up to 6
- * reviews, then ask me"). Agents mark these `Owner words: required` too, to
- * reach a person; the owner's own rule answers them.
+ * Reviews have no limit (owner, 2026-12-26, in place of "Up to 6 reviews, then
+ * ask me"). Agents mark these `Owner words: required` to reach a person; the
+ * owner's own rule answers them. Tighter than EXTRA_REVIEW, since it sets aside
+ * a line that asks for the owner: "the last change before its review" is not one.
  */
-const ALLOWED_REVIEW = /\b(?:third|fourth|fifth|sixth|[3-6](?:rd|th))\b(?:, (?:and )?last\b)?[^,;?.]*?\breviews?\b/i;
+const ALLOWED_REVIEW =
+  /\b(?:(?:one|two|three|an?|\d+) (?:more|extra|additional|last|final)|another|third|fourth|fifth|sixth|seventh|eighth|ninth|tenth|eleventh|twelfth|(?:thir|four|fif|six|seven|eigh|nine)teenth|twentieth|\d+(?:st|nd|rd|th))\b(?:, (?:and )?last\b)? (?:[\w-]+ ){0,3}?reviews?\b/i;
 
 export type Reserved = "taste" | "owner-words" | "not-a-yes";
 
-/** Whether an approval asks for one more review, which the owner's standing rule covers up to the sixth. */
+/** Whether an approval asks for one more review, which the owner's standing rule covers. */
 export function asksForReview(title: string): boolean {
   return EXTRA_REVIEW.test(title);
+}
+
+/**
+ * Whether the ask is to ship with what a review found still open, or to accept
+ * a serious finding. A review's own request tells what the last one found, so
+ * there only the title counts.
+ */
+export function acceptsRisk({ title, request, summary }: { title: string; request: string; summary: string }): boolean {
+  return SHIPS_AS_IS.test(title) || (!EXTRA_REVIEW.test(title) && ACCEPTS_FINDING.test(`${request}\n${summary}`));
 }
 
 /** Why an approval must wait for the owner; null when Auto may approve it. */
@@ -58,8 +68,7 @@ export function reservedApproval(row: { title: string; request: string; summary:
   const extraReview = EXTRA_REVIEW.test(row.title) && !asksForTaste([row.title]);
   const title = extraReview ? row.title.replace(REVIEW_SUBJECT, "$1") : row.title;
   if (TASTE_TITLE.test(title) || (!extraReview && TASTE_TEXT.test(text))) return "taste";
-  if (extraReview && PAST_REVIEW_LIMIT.test(title)) return "owner-words";
-  if (SHIPS_AS_IS.test(row.title) || (!extraReview && ACCEPTS_FINDING.test(text))) return "owner-words";
+  if (acceptsRisk(row)) return "owner-words";
   if (RESERVED.test(title) || RESERVED_TEXT.test(text) || (OWNER_WORDS_LINE.test(text) && !(extraReview && ALLOWED_REVIEW.test(title)))) return "owner-words";
   if (NOT_A_YES.test(title)) return "not-a-yes";
   return null;
