@@ -14,7 +14,7 @@ import {
 import { rankTasks, taskQueryOf, type TaskCandidate } from "./task-match";
 import { createTaskSearch } from "./task-search";
 import { CLOUD_MACHINE_KEY, keptMachineFocus, machineOfThread, sameTallies, tallyMachines } from "./machine";
-import { compactModelName, modelParts } from "./thread-run";
+import { compactModelName, hasWorkRunning, modelParts } from "./thread-run";
 import { shownKind, waitingCounts, waitingItems } from "./waiting";
 
 function thread(id: string, updatedAt: number, overrides: Partial<PluginSidebarThread> = {}): PluginSidebarThread {
@@ -346,4 +346,28 @@ test("machine tallies group threads by host, keep the cloud as one, and hold a f
   // Show > Machine toggles: on for a view saved before the switch existed, off once turned off.
   assert.equal(coerceSidebarView({ show: { host: true } }).show.machineToggles, true);
   assert.equal(coerceSidebarView({ show: { machineToggles: false } }).show.machineToggles, false);
+});
+
+// The toggles' number follows the rows' spinner, except on a thread waiting for the user.
+test("a machine counts turns and leftover background work, not queued or waiting threads", () => {
+  const host = { id: "host-mbp", name: "MacBook Pro" };
+  const none = { workflows: 0, backgroundAgents: 0, backgroundCommands: 0, planMode: 0 };
+  const row = (id: string, overrides: Record<string, unknown>) =>
+    thread(id, 0, { host, ...overrides } as Partial<PluginSidebarThread>);
+  const counted = [
+    row("turn", { status: "active" }),
+    row("starting", { status: "starting" }),
+    row("command-after-turn", { activity: { ...none, backgroundCommands: 1 } }),
+    row("agent-after-turn", { activity: { ...none, backgroundAgents: 1 } }),
+    row("turn-with-command", { status: "active", activity: { ...none, backgroundCommands: 2 } }),
+  ];
+  const left = [
+    row("idle", {}),
+    row("queued", { queuedWork: "waiting" }),
+    row("draft", { indicator: "draft" }),
+    row("failed", { status: "error", indicator: "unread-error" }),
+    row("waiting", { hasPendingInteraction: true, status: "active", activity: { ...none, backgroundCommands: 1 } }),
+  ];
+  assert.deepEqual([...counted, ...left].filter(hasWorkRunning).map((item) => item.id), counted.map((item) => item.id));
+  assert.equal(tallyMachines([...counted, ...left], hasWorkRunning, null)[0]?.working, counted.length);
 });

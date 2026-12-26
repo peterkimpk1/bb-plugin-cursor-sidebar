@@ -143,7 +143,7 @@ import { flatContext } from "./FlatThreadList";
 import { useOpenInbox } from "./inbox-open";
 import { useMergeReady } from "./merge-ready";
 import { machineOfThread, shortMachineName, tallyMachines } from "./machine";
-import { isRunningTurn } from "./thread-run";
+import { hasWorkRunning } from "./thread-run";
 import { useBots } from "./useBots";
 import { useDecisions } from "./useDecisions";
 import { useDiscordChannels } from "./useDiscordChannels";
@@ -1144,7 +1144,7 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
   const machineTallies = useMemo(
     () =>
       machineTogglesOn
-        ? tallyMachines(visible.map((thread) => rawById.get(thread.id) ?? thread), isRunningTurn, cloudHostIds)
+        ? tallyMachines(visible.map((thread) => rawById.get(thread.id) ?? thread), hasWorkRunning, cloudHostIds)
         : [],
     [cloudHostIds, machineTogglesOn, rawById, visible],
   );

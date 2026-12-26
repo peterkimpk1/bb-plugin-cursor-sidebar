@@ -5,6 +5,7 @@
  * only shape the answer for the row.
  */
 import type { PluginSidebarThread } from "@get-bb/plugin-sdk/app";
+import { isWorking } from "./activity";
 import type { ThreadRun } from "./server";
 
 const capitalize = (word: string) => word.charAt(0).toUpperCase() + word.slice(1);
@@ -94,4 +95,13 @@ export function isRunningTurn(thread: PluginSidebarThread): boolean {
   // `status` is newer than the SDK types this plugin builds against.
   const status = (thread as { status?: unknown }).status;
   return status === "active" || status === "starting" || thread.indicator === "runtime";
+}
+
+/**
+ * Work is going on in the thread: a turn, or a command or agent left running
+ * after its turn ended, as the row's spinner shows. A thread waiting for the
+ * user is not running, whatever it left behind.
+ */
+export function hasWorkRunning(thread: PluginSidebarThread): boolean {
+  return !thread.hasPendingInteraction && (isRunningTurn(thread) || isWorking(thread));
 }
