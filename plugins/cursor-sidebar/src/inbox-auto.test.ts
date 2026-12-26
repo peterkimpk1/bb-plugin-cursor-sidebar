@@ -120,6 +120,18 @@ test("a decision takes its default and says so; approvals and decisions with no 
   assert.match(answered[0]!.answer.note ?? "", /^Ship it \(the default, taken automatically/);
 });
 
+test("a decision to run an extra review is taken at any number; one that accepts an open finding waits", async () => {
+  const { auto, answered } = kit({
+    rows: [
+      row("NM-1", { title: "Approve a tenth review of PR #5706?", defaultPick: "Approve one tenth review.", request: "Read 9 rated it P1. It is fixed." }),
+      row("NM-2", { title: "Ship page help with four known limits?" }),
+      row("NM-3", { title: "Let a running query finish?", request: "The review rated it P0." }),
+    ],
+  });
+  await auto.sweep();
+  assert.deepEqual(answered.map((entry) => entry.taskId), ["id-NM-1"]);
+});
+
 test("an answer that fails is not retried: it stays in the Inbox", async () => {
   const { auto, resolved, warned, state } = kit({ fail: true, threads: [thread("a")], waiting: { a: [asks("int-1", question("q", ["Yes"]))] } });
   await auto.sweep();

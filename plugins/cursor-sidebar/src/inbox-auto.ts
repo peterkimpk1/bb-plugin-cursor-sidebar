@@ -12,7 +12,7 @@
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import type { DecisionAnswer, DecisionRow, DecisionsResult } from "./decisions-bridge";
-import { asksForReview, asksForTaste, reservedApproval, waitsForAnswer } from "./inbox-auto-rules";
+import { acceptsRisk, asksForReview, asksForTaste, reservedApproval, waitsForAnswer } from "./inbox-auto-rules";
 import { toAsk, type AskResolution } from "./inbox-model";
 
 /** What was asked, kept with the answer: by the time the owner looks, the run or the task has moved on. */
@@ -64,7 +64,7 @@ export const AUTO_APPROVED_NOTE =
 
 /** Said of a review, so the asking agent runs it instead of filing the same request again for a person to read. */
 export const AUTO_REVIEW_NOTE =
-  "Approved automatically: the owner's Inbox allows up to six reviews of a pull request, by the owner's standing rule of 2026-12-24 (\"Up to 6 reviews, then ask me\"). That rule is the owner's own words, so run the review and do not file this again. It covers this review and the fixes this task names, nothing else. A seventh review needs a new approval with the number in its title.";
+  "Approved automatically: the owner's Inbox allows every extra review of a pull request, by the owner's standing rule of 2026-12-26 (\"No limit on extra reviews\"). That rule is the owner's own words, so run the review and do not file this again. It covers this review and the fixes this task names, nothing else: not shipping with a finding still open, and not a merge.";
 
 /**
  * The first answer to a run's question, or null when Auto must leave it. Every
@@ -192,7 +192,7 @@ export function createInboxAuto({
           continue;
         }
         // One that already went ahead with its default has nothing left to take.
-        if (row.defaultPick === null || row.hasDefaulted || waitsForAnswer(row.defaultPick) || asksForTaste([row.title, row.request])) continue;
+        if (row.defaultPick === null || row.hasDefaulted || waitsForAnswer(row.defaultPick) || asksForTaste([row.title, row.request]) || acceptsRisk(row)) continue;
         const note = `${row.defaultPick} (the default, taken automatically: the owner's Inbox is set to take the first answer)`;
         await answer(projectId, row, row.defaultPick, { kind: "answer", note: note.slice(0, 4000) });
       }
