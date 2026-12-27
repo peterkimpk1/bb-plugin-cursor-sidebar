@@ -11,7 +11,7 @@
  */
 import type { BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
-import type { DecisionAnswer, DecisionRow, DecisionsResult } from "./decisions-bridge";
+import type { DecisionAnswer, DecisionDelivery, DecisionRow, DecisionsResult } from "./decisions-bridge";
 import { acceptsRisk, asksForReview, asksForTaste, reservedApproval, waitsForAnswer } from "./inbox-auto-rules";
 import { toAsk, type AskResolution } from "./inbox-model";
 
@@ -53,6 +53,13 @@ export type InboxAutoChange = { [Switch in "enabled" | "questions" | "approvals"
 export const AUTO_OFF: InboxAutoState = { enabled: false, questions: true, approvals: false, recent: [] };
 /** The list shows a day, and a busy day passes twenty. */
 const RECENT_LIMIT = 60;
+/**
+ * One title answered this often in a day is a script filing it again, not new
+ * asks (2026-12-27: one request, 50 times). The next one waits, and an open
+ * task is what such a script looks for before it files another.
+ */
+const REPEAT_LIMIT = 3;
+const REPEAT_WINDOW_MS = 24 * 60 * 60 * 1000;
 /** A longer request is cut here; the task has the rest. */
 const REQUEST_LIMIT = 4000;
 
@@ -116,7 +123,8 @@ export function createInboxAuto({
   sdk: Pick<BbPluginApi["sdk"], "threads">;
   decisions: {
     list(fresh: boolean): Promise<DecisionsResult>;
-    answer(input: { projectId: string; taskId: string; answer: DecisionAnswer }): Promise<{ ok: boolean; error: string | null }>;
+    answer(input: { projectId: string; taskId: string; answer: DecisionAnswer }): Promise<{ ok: boolean; error: string | null; delivery?: DecisionDelivery | null | undefined }>;
+    acknowledgeDelivery(input: { projectId: string; taskId: string }): Promise<{ ok: boolean; error: string | null }>;
   };
   read(): InboxAutoState;
   write(state: InboxAutoState): void;
@@ -173,12 +181,32 @@ export function createInboxAuto({
     }
   };
 
-  const answer = (projectId: string, row: DecisionRow, said: string, given: DecisionAnswer) => {
+  const isRepeat = (title: string) =>
+    read().recent.filter((pick) => pick.taskKey !== null && pick.title === title && now() - pick.at < REPEAT_WINDOW_MS).length >= REPEAT_LIMIT;
+
+  /** With no asking thread on the task there is nobody to tell, so it is not the owner's to fix. */
+  const letGo = async (projectId: string, row: DecisionRow) => {
+    try {
+      const result = await decisions.acknowledgeDelivery({ projectId, taskId: row.taskId });
+      if (!result.ok) throw new Error(result.error ?? "Opsdesk did not record it.");
+    } catch (cause) {
+      warn(`Auto answered ${row.key}, but its answer still shows as not delivered: ${cause instanceof Error ? cause.message : String(cause)}`);
+    }
+  };
+
+  const answer = async (projectId: string, row: DecisionRow, said: string, given: DecisionAnswer) => {
+    if (tried.has(row.taskId)) return;
+    if (isRepeat(row.title)) {
+      tried.add(row.taskId);
+      warn(`Auto left ${row.key} in the Inbox: it already answered "${row.title}" ${REPEAT_LIMIT} times today.`);
+      return;
+    }
     const text = (row.request || row.summary).trim();
     const request = text.length > REQUEST_LIMIT ? `${text.slice(0, REQUEST_LIMIT)}…` : text;
     return take(row.taskId, { title: row.title, answer: said, threadId: row.askerThreadId, taskKey: row.key, asked: { kind: "task", request } }, async () => {
       const result = await decisions.answer({ projectId, taskId: row.taskId, answer: given });
       if (!result.ok) throw new Error(result.error ?? "Opsdesk did not record the answer.");
+      if (result.delivery?.outcome === "no-asker") await letGo(projectId, row);
     });
   };
 
