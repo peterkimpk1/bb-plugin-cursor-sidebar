@@ -17,13 +17,14 @@ const row = (key: string, overrides: object = {}) => ({
   defaultPick: "Ship it", dueDate: null, isOverdue: false, hasDefaulted: false, parentKey: null, parentTitle: null, ...overrides,
 });
 
-function kit({ enabled = true, approvals = false, threads = [], waiting = {}, rows = [], fail = false }: {
-  enabled?: boolean; approvals?: boolean; threads?: object[]; waiting?: Record<string, object[]>; rows?: object[]; fail?: boolean;
+function kit({ enabled = true, approvals = false, threads = [], waiting = {}, rows = [], fail = false, outcome = "delivered" }: {
+  enabled?: boolean; approvals?: boolean; threads?: object[]; waiting?: Record<string, object[]>; rows?: object[]; fail?: boolean; outcome?: string;
 } = {}) {
   let state: InboxAutoState = { ...AUTO_OFF, enabled, approvals };
   const resolved: { threadId: string; interactionId: string; resolution: unknown }[] = [];
   const answered: { taskId: string; answer: { kind: string; note?: string } }[] = [];
   const warned: string[] = [];
+  const letGo: string[] = [];
   const auto = createInboxAuto({
     sdk: {
       threads: {
@@ -41,6 +42,10 @@ function kit({ enabled = true, approvals = false, threads = [], waiting = {}, ro
       list: async () => ({ available: true, reason: null, projects: [{ projectId: "proj", name: "p", rows, undelivered: [], error: null }] }) as never,
       answer: async (input) => {
         answered.push(input as never);
+        return { ok: true, error: null, delivery: { outcome, threadId: null, detail: null } };
+      },
+      acknowledgeDelivery: async ({ taskId }) => {
+        letGo.push(taskId);
         return { ok: true, error: null };
       },
     },
@@ -52,7 +57,7 @@ function kit({ enabled = true, approvals = false, threads = [], waiting = {}, ro
     warn: (message) => warned.push(message),
     now: () => 7,
   });
-  return { auto, resolved, answered, warned, state: () => state };
+  return { auto, resolved, answered, warned, letGo, state: () => state };
 }
 
 test("the first answer is the first option of every question, with a note that nobody picked it", () => {
@@ -130,6 +135,30 @@ test("a decision to run an extra review is taken at any number; one that accepts
   });
   await auto.sweep();
   assert.deepEqual(answered.map((entry) => entry.taskId), ["id-NM-1"]);
+});
+
+test("an answer with no thread to tell is let go, so it does not land in the Inbox; one that failed to arrive stays", async () => {
+  const nobody = kit({ rows: [row("NM-1", { askerThreadId: null })], outcome: "no-asker" });
+  await nobody.auto.sweep();
+  assert.deepEqual([nobody.answered.length, nobody.letGo], [1, ["id-NM-1"]]);
+  const failed = kit({ rows: [row("NM-1")], outcome: "failed" });
+  await failed.auto.sweep();
+  assert.deepEqual([failed.answered.length, failed.letGo], [1, []]);
+});
+
+test("the same request filed over and over is answered three times, then waits; others go through", async () => {
+  const title = "Approve a seventh review of PR #5752?";
+  const { auto, answered, warned } = kit({
+    approvals: true,
+    rows: [
+      ...["NM-1", "NM-2", "NM-3", "NM-4", "NM-5"].map((key) => row(key, { kind: "approval", defaultPick: null, title })),
+      row("NM-6", { kind: "approval", defaultPick: null, title: "Approve an eighth review of PR #5752?" }),
+    ],
+  });
+  await auto.sweep();
+  await auto.sweep();
+  assert.deepEqual(answered.map((entry) => entry.taskId), ["id-NM-1", "id-NM-2", "id-NM-3", "id-NM-6"]);
+  assert.equal(warned.length, 2);
 });
 
 test("an answer that fails is not retried: it stays in the Inbox", async () => {
