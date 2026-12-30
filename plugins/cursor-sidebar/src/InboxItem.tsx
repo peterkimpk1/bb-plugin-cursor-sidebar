@@ -190,7 +190,7 @@ export function InboxItem({
           case "mark-seen":
             if (thread === null) throw new Error("This item has no thread.");
             await host.markSeen(thread.id);
-            done("Marked as seen");
+            done("Dismissed");
             break;
           case "retry-delivery": {
             if (item.kind !== "fix" || item.source !== "answer") break;

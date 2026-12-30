@@ -214,9 +214,11 @@ test("a run that ended its turn with a question takes a written reply", () => {
   assert.equal(spec.primary?.form?.kind, "note");
 });
 
-test("a failed run: retry on Enter, reply beside it, mark as seen as a way out", () => {
+test("a failed run: retry on Enter, reply and dismiss beside it", () => {
   const item: WaitingItem = { kind: "fix", id: "thread:t9", source: "run", thread: thread("t9", 1, { isUnread: true, indicator: "unread-error" }) };
-  assert.deepEqual(ids(dockFor(item)), { primary: "retry-run", secondary: ["reply"], quiet: ["mark-seen", "open-thread"] });
+  const spec = dockFor(item);
+  assert.deepEqual(ids(spec), { primary: "retry-run", secondary: ["reply", "mark-seen"], quiet: ["open-thread"] });
+  assert.equal(spec.secondary[1]?.label, "Dismiss");
 });
 
 test("an answer that never arrived: send it again, or let it go", () => {
