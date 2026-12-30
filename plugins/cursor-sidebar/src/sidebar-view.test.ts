@@ -18,6 +18,7 @@ import {
   ordinaryFamilyFacts,
   ordinaryFamilyGroupKeys,
   ordinaryThreadStatus,
+  viewHasNonProjectFilters,
   archivedMembers,
 } from "./sidebar-view";
 
@@ -426,4 +427,14 @@ test("a saved Activity ordering becomes the Activity grouping with Updated order
   const kept = coerceSidebarView({ ...DEFAULT_SIDEBAR_VIEW, groupBy: "activity", sortConversationsBy: "status" });
   assert.equal(kept.groupBy, "activity");
   assert.equal(kept.sortConversationsBy, "status");
+});
+
+test("viewHasNonProjectFilters ignores projectFilter so empty repos stay visible when unfiltered", () => {
+  assert.equal(viewHasNonProjectFilters(DEFAULT_SIDEBAR_VIEW), false);
+  assert.equal(viewHasNonProjectFilters({ ...DEFAULT_SIDEBAR_VIEW, projectFilter: ["proj_a", "proj_b"] }), false);
+  assert.equal(viewHasNonProjectFilters({ ...DEFAULT_SIDEBAR_VIEW, statusFilter: ["working"] }), true);
+  assert.equal(viewHasNonProjectFilters({ ...DEFAULT_SIDEBAR_VIEW, prFilter: ["open"] }), true);
+  assert.equal(viewHasNonProjectFilters({ ...DEFAULT_SIDEBAR_VIEW, ageFilter: ["Today"] }), true);
+  assert.equal(viewHasNonProjectFilters({ ...DEFAULT_SIDEBAR_VIEW, environmentFilter: ["env_a"] }), true);
+  assert.equal(viewHasNonProjectFilters({ ...DEFAULT_SIDEBAR_VIEW, channelFilter: ["general"] }), true);
 });
