@@ -26,18 +26,18 @@ const snapshot = () => dismissed;
 function load(rpc: Rpc): Promise<void> {
   if (reading !== null) return reading;
   const mine = ++generation;
-  const current = (async () => {
-    try {
-      const result = await rpc.call("dismissedMerges", {});
+  const entry = rpc.call("dismissedMerges", {}).then(
+    (result) => {
       if (mine === generation) setDismissed(result.urls);
-    } catch {
+    },
+    () => {
       // Keep the current set; the next reconnect or event reads again.
-    } finally {
-      if (reading === current) reading = null;
-    }
-  })();
-  reading = current;
-  return current;
+    },
+  );
+  reading = entry;
+  return entry.finally(() => {
+    if (reading === entry) reading = null;
+  });
 }
 
 /** Pull request URLs hidden from the Inbox without merging or closing them. */
