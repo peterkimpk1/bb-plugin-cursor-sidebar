@@ -190,6 +190,21 @@ export interface LiftedPin {
 }
 
 /**
+ * Roots of every family with a pinned member on the shelf, read from the
+ * complete shelf rather than only expanded/bounded rows so a pin on a
+ * collapsed child lifts its family in both Pinned and its home section.
+ */
+function pinnedRootsInShelf(section: ProjectSectionData, shelf: ThreadShelf = "active"): Set<string> {
+  const parentOf = (threadId: string): string | null =>
+    section.forest.parent.get(threadId) ?? null;
+  const pinned = new Set<string>();
+  for (const thread of section.byShelf[shelf]) {
+    if (thread.isPinned) pinned.add(familyRootId(parentOf, thread.id));
+  }
+  return pinned;
+}
+
+/**
  * Ordinary pinned families, in native home order. Rendered as one block above
  * Projects; each home's own Pinned cluster is omitted. The Projects overlay
  * order is ignored, so dragging projects never reshuffles this list.
@@ -223,10 +238,7 @@ export function collectLiftedPins(
     );
     const parentOf = (threadId: string): string | null =>
       section.forest.parent.get(threadId) ?? null;
-    const pinnedFamilyRoots = new Set<string>();
-    for (const row of rows) {
-      if (row.thread.isPinned) pinnedFamilyRoots.add(familyRootId(parentOf, row.thread.id));
-    }
+    const pinnedFamilyRoots = pinnedRootsInShelf(section, "active");
     const partition = partitionStandaloneRows(rows, {
       parentOf,
       sectionIdOf: (threadId) => {
@@ -351,17 +363,12 @@ export function ShelfList({
     [section],
   );
   // A pin on any family member lifts the whole family into the global Pinned
-  // block, so a child's native pin reads as the family's. The set comes from
-  // the home's complete shelf, not the bounded render, so a pin on a child
-  // past the preview page lifts the family here exactly as the block does.
-  const pinnedFamilyRoots = useMemo(() => {
-    const pinned = new Set<string>();
-    if (!grouping) return pinned;
-    for (const thread of section.byShelf[shelf]) {
-      if (thread.isPinned) pinned.add(familyRootId(parentOf, thread.id));
-    }
-    return pinned;
-  }, [grouping, parentOf, section, shelf]);
+  // block, so a child's native pin reads as the family's. Shares the same
+  // complete-shelf helper as `collectLiftedPins` so the two never disagree.
+  const pinnedFamilyRoots = useMemo(
+    () => (grouping ? pinnedRootsInShelf(section, shelf) : new Set<string>()),
+    [grouping, section, shelf],
+  );
   // The pin label and toggle follow the family's lifted native state, never the
   // cluster the row renders in.
   const rootPinnedOf = useCallback(
