@@ -313,8 +313,11 @@ export function dockFor(item: WaitingItem, ask: Ask | null = null): DockSpec {
       }
       return {
         primary: { id: "retry-run", label: "Retry the run", icon: "RotateCcw", hint: "Run the failed turn again" },
-        secondary: [{ id: "reply", label: "Reply…", icon: "MessageSquare", form: { ...REPLY_FORM, placeholder: "Tell the run what to do next" } }],
-        quiet: [{ id: "mark-seen", label: "Mark as seen", hint: "You have looked: take it out of the Inbox without changing the run", icon: "Eye" }, OPEN_THREAD],
+        secondary: [
+          { id: "reply", label: "Reply…", icon: "MessageSquare", form: { ...REPLY_FORM, placeholder: "Tell the run what to do next" } },
+          { id: "mark-seen", label: "Dismiss", hint: "Mark as seen and take it out of the Inbox without changing the run" },
+        ],
+        quiet: [OPEN_THREAD],
       };
     case "approve":
       return {

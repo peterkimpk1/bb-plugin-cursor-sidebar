@@ -176,7 +176,7 @@ The item page shows the ask, the conversation of the run that is asking, and a d
 | A run asks to run a command or change a file | Allow once | Deny, open the thread |
 | A run asks one question with up to four options | One button per option | Something else, open the thread |
 | A run finished with a question in prose | Reply | Open the thread |
-| A run failed | Retry the run | Reply, mark as seen, open the thread |
+| A run failed | Retry the run | Reply, Dismiss, open the thread |
 | Your answer did not reach its run | Send it again | Let it go, open the task |
 | An approval | Approve | Decline, already answered, open the thread, open the task |
 | A decision | Accept default, or Answer when it has none | Keep the default, already answered, open the thread, open the task |
