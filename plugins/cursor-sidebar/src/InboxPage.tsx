@@ -44,6 +44,8 @@ export interface InboxHost {
   /** Keeps screenshots on a task, for the answer to link to. */
   attachShots(taskId: string, files: readonly File[]): Promise<TaskShot[]>;
   merge(environmentId: string, method: MergeMethod): Promise<void>;
+  /** Hide a ready pull request from the Inbox without merging or closing it. */
+  dismissMerge(url: string): Promise<void>;
   notify(tone: "success" | "warning", title: string, description?: string): void;
   now(): number;
 }

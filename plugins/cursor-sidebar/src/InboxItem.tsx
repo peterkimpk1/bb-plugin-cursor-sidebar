@@ -230,6 +230,11 @@ export function InboxItem({
             await host.merge(item.request.environmentId, press.method);
             done(`Merged #${item.request.number}`);
             break;
+          case "dismiss-merge":
+            if (item.kind !== "merge") break;
+            await host.dismissMerge(item.request.url);
+            done(`#${item.request.number} dismissed`);
+            break;
           case "open-task":
             break;
         }

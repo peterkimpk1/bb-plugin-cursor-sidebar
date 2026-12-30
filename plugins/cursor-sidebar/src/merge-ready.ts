@@ -9,6 +9,7 @@
 import { useMemo } from "react";
 import { experimental_useRpcKeyedQuery, type PluginSidebarThread } from "@get-bb/plugin-sdk/app";
 import { environmentTargets, GITHUB_PR_STATUS_PLUGIN, githubPrStatus, uniqueEnvironmentIds, type GitHubStatusRow } from "./change-requests";
+import { useDismissedMerges } from "./useDismissedMerges";
 
 export interface MergeReady {
   environmentId: string;
@@ -54,6 +55,7 @@ function ownerOf(threads: readonly PluginSidebarThread[]): PluginSidebarThread |
 export function mergeReady(
   threads: readonly PluginSidebarThread[],
   rows: Readonly<Record<string, GitHubStatusRow | undefined>> | undefined,
+  dismissed: ReadonlySet<string> = new Set(),
 ): MergeReady[] {
   if (rows === undefined) return [];
   const byEnvironment = new Map<string, PluginSidebarThread[]>();
@@ -69,7 +71,7 @@ export function mergeReady(
     const row = rows[environmentId];
     if (row === undefined || row.outcome !== "available") continue;
     const pr = row.pullRequest;
-    if (pr.state !== "open" || pr.attention !== "ready_to_merge" || pr.autoMerge === true || pr.inMergeQueue === true) continue;
+    if (pr.state !== "open" || pr.attention !== "ready_to_merge" || pr.autoMerge === true || pr.inMergeQueue === true || dismissed.has(pr.url)) continue;
     const thread = ownerOf(owners);
     if (thread === undefined) continue;
     const updated = pr.updatedAt === undefined ? Number.NaN : Date.parse(pr.updatedAt);
@@ -89,13 +91,14 @@ export function mergeReady(
   return ready.sort((left, right) => left.updatedAt - right.updatedAt || left.number - right.number);
 }
 
-/** The ready pull requests of these threads' environments, and a way to read one again after a merge. */
-export function useMergeReady(threads: readonly PluginSidebarThread[], enabled = true): { ready: MergeReady[]; refetch: (environmentId: string) => void } {
+/** The ready pull requests of these threads' environments, a way to read one again after a merge, and a way to dismiss one from the Inbox. */
+export function useMergeReady(threads: readonly PluginSidebarThread[], enabled = true): { ready: MergeReady[]; refetch: (environmentId: string) => void; dismiss: (url: string) => Promise<void> } {
   const targets = useMemo(() => environmentTargets(threads.filter((thread) => !thread.isArchived)), [threads]);
   const signature = uniqueEnvironmentIds(targets).join("\u0000");
   // eslint-disable-next-line react-hooks/exhaustive-deps
   const keys = useMemo(() => uniqueEnvironmentIds(targets), [signature]);
   const on = enabled && keys.length > 0;
+  const dismissed = useDismissedMerges(on);
   const github = experimental_useRpcKeyedQuery({
     pluginId: GITHUB_PR_STATUS_PLUGIN,
     contract: githubPrStatus,
@@ -104,6 +107,6 @@ export function useMergeReady(threads: readonly PluginSidebarThread[], enabled =
     enabled: on,
   });
   const { data, refetchKeys } = github;
-  const ready = useMemo(() => (on ? mergeReady(threads, data) : []), [data, on, threads]);
-  return useMemo(() => ({ ready, refetch: (environmentId: string) => void refetchKeys([environmentId]) }), [ready, refetchKeys]);
+  const ready = useMemo(() => (on ? mergeReady(threads, data, dismissed.urls) : []), [data, dismissed.urls, on, threads]);
+  return useMemo(() => ({ ready, refetch: (environmentId: string) => void refetchKeys([environmentId]), dismiss: dismissed.dismiss }), [dismissed.dismiss, ready, refetchKeys]);
 }

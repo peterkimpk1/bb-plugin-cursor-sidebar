@@ -18,3 +18,4 @@ export const SIDEBAR_VIEW_CHANNEL = "sidebar-view";
 export const THREAD_SECTIONS_CHANNEL = "thread-sections";
 export const CLOUD_HOSTS_CHANNEL = "cloud-hosts";
 export const INBOX_AUTO_CHANNEL = "inbox-auto";
+export const DISMISSED_MERGES_CHANNEL = "dismissed-merges";
