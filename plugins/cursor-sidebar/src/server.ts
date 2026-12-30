@@ -73,11 +73,11 @@ const migrations = [
      json        TEXT NOT NULL,
      updated_at  INTEGER NOT NULL
    )`,
+  ...ANSWER_MIGRATIONS,
   `CREATE TABLE IF NOT EXISTS dismissed_merge (
      url          TEXT PRIMARY KEY,
      dismissed_at INTEGER NOT NULL
    )`,
-  ...ANSWER_MIGRATIONS,
 ];
 
 const scopeSchema = z.string().trim().min(1).max(400);
