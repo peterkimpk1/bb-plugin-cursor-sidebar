@@ -764,6 +764,17 @@ export function viewHasActiveFilters(view: SidebarView): boolean {
   );
 }
 
+/** True when a filter other than the repository switcher is narrowing the ordinary rows. */
+export function viewHasNonProjectFilters(view: SidebarView): boolean {
+  return (
+    view.statusFilter.length < VIEW_STATUS_FILTERS.length ||
+    view.ageFilter.length < VIEW_AGE_FILTERS.length ||
+    view.environmentFilter !== null ||
+    view.prFilter !== null ||
+    view.channelFilter !== null
+  );
+}
+
 /**
  * The status-filter patch one checkbox produces. The list keeps its explicit
  * state, so unchecking the last status is a real "none", never silently "all".

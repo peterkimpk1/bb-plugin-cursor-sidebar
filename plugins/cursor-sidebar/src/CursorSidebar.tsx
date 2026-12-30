@@ -98,6 +98,7 @@ import {
   ordinaryFamilyGroupKeys,
   ordinaryThreadStatus,
   viewHasActiveFilters,
+  viewHasNonProjectFilters,
   projectFilterOptions,
   channelFilterOptions,
   channelOfThread,
@@ -1512,8 +1513,14 @@ export function CursorSidebar({ activeThreadId: routedThreadId, onNavigate }: Pl
     section.byShelf.active.some(
       (thread) => !pinnedFamilyRoots.has(familyRootOfId(thread.id)),
     );
+  // Known repositories stay listed as folders even with no active threads, so
+  // empty repos remain easy to find and start work in. Active non-repository
+  // filters (status, PR, age, environment, channel) still hide non-matching
+  // repos; a single project picked in the switcher always stays with "No threads".
+  const nonProjectFilters = viewHasNonProjectFilters(view);
   const sectionShown = (section: ProjectSectionData): boolean =>
     sectionHasVisibleThreads(section) ||
+    (!section.personal && section.known && !nonProjectFilters) ||
     (selectedProjectId !== null && nativeProjectIdOfSection(section) === selectedProjectId);
   const nativeSectionsVisible = projectSectionsVisible.filter(
     (section) => !section.personal && sectionShown(section),
