@@ -91,6 +91,7 @@ interface Calls {
   answered: { taskId: string; answer: DecisionAnswer }[];
   resolved: { threadId: string; askId: string; resolution: AskResolution }[];
   merged: { environmentId: string; method: string }[];
+  dismissed: string[];
   told: string[];
   closed: { taskId: string; note: string }[];
   letGo: string[];
@@ -101,7 +102,7 @@ interface Calls {
 }
 
 function harness(ask: Ask | null = null) {
-  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], told: [], closed: [], letGo: [], swept: 0, auto: [], threads: [], attached: [] };
+  const calls: Calls = { went: [], answered: [], resolved: [], merged: [], dismissed: [], told: [], closed: [], letGo: [], swept: 0, auto: [], threads: [], attached: [] };
   // What the next press of Refresh finds; a test sets it before pressing.
   const sweep: { result: SweepResult } = { result: { supported: true, cleared: [], failed: [] } };
   const decisions: Decisions = {
@@ -156,6 +157,9 @@ function harness(ask: Ask | null = null) {
     },
     merge: async (environmentId, method) => {
       calls.merged.push({ environmentId, method });
+    },
+    dismissMerge: async (url) => {
+      calls.dismissed.push(url);
     },
     notify: (_tone, title) => calls.told.push(title),
     now: () => 60_000,
@@ -299,6 +303,18 @@ test("a merge is not sent until its confirm step is submitted", async () => {
   });
   assert.deepEqual(calls.merged, [{ environmentId: "env-1", method: "squash" }]);
   assert.deepEqual(calls.told, ["Merged #42"]);
+});
+
+test("a ready pull request can be dismissed from the dock without merging it", async () => {
+  const { container, calls } = open({ page: "item", id: "merge:env-1" });
+  await settle();
+  await act(async () => {
+    dockAction(container, "dismiss-merge")!.click();
+  });
+  assert.deepEqual(calls.merged, []);
+  assert.deepEqual(calls.dismissed, ["https://github.com/acme/app/pull/42"]);
+  assert.deepEqual(calls.told, ["#42 dismissed"]);
+  assert.deepEqual(calls.went, [{ page: "item", id: "task:id-NM-2" }]);
 });
 
 test("a run's approval shows what it asks, and Allow once answers it", async () => {

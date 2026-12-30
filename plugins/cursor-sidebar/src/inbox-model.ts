@@ -193,6 +193,7 @@ export type DockActionId =
   | "answer"
   | "answered-elsewhere"
   | "merge"
+  | "dismiss-merge"
   | "open-thread"
   | "open-task"
   | "open-pr";
@@ -355,7 +356,7 @@ export function dockFor(item: WaitingItem, ask: Ask | null = null): DockSpec {
           icon: "GitMerge",
           form: { kind: "merge", number: item.request.number, base: item.request.baseRefName },
         },
-        secondary: [],
+        secondary: [{ id: "dismiss-merge", label: "Dismiss", hint: "Hide this pull request from the Inbox without merging or closing it" }],
         quiet: [{ id: "open-pr", label: "Open the pull request", icon: "GitPullRequest" }, OPEN_THREAD],
       };
   }

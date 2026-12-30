@@ -50,7 +50,7 @@ export function useInboxItems(watching: boolean) {
   const merges = useMergeReady(threads);
   const sources = decisions.state.status === "ready" ? decisions.state.projects : null;
   const items = useMemo(() => waitingItems(threads, sources ?? [], merges.ready), [merges.ready, sources, threads]);
-  return { items, decisions, refetchMerge: merges.refetch, threadsLoading: sidebar.status === "loading", projects: sidebar.projects };
+  return { items, decisions, refetchMerge: merges.refetch, dismissMerge: merges.dismiss, threadsLoading: sidebar.status === "loading", projects: sidebar.projects };
 }
 
 // The open item's title and kind, for the title bar's breadcrumb. The page works
@@ -77,7 +77,7 @@ function InboxChat({ threadId }: { threadId: string }) {
 
 export function InboxPanel({ subPath }: PluginNavPanelProps) {
   const route = useMemo(() => parseInboxRoute(subPath), [subPath]);
-  const { items, decisions, refetchMerge, threadsLoading, projects } = useInboxItems(route.page === "list");
+  const { items, decisions, refetchMerge, dismissMerge, threadsLoading, projects } = useInboxItems(route.page === "list");
   // An answer Auto gave leaves the list now, not at the next poll.
   const { refresh } = decisions;
   const auto = useInboxAuto(useCallback(() => void refresh(true), [refresh]));
@@ -89,8 +89,8 @@ export function InboxPanel({ subPath }: PluginNavPanelProps) {
   const projectNames = useMemo(() => new Map(projects.map((project) => [project.id, project.name])), [projects]);
   // The host object is built once and reads the latest of everything through
   // this ref, so the page's effects do not re-run on every render.
-  const live = useRef({ sdk, rpc, navigate, projectNames, refetchMerge });
-  live.current = { sdk, rpc, navigate, projectNames, refetchMerge };
+  const live = useRef({ sdk, rpc, navigate, projectNames, refetchMerge, dismissMerge });
+  live.current = { sdk, rpc, navigate, projectNames, refetchMerge, dismissMerge };
 
   const host = useMemo<InboxHost>(
     () => ({
@@ -128,6 +128,7 @@ export function InboxPanel({ subPath }: PluginNavPanelProps) {
         if (!result.ok) throw new Error(result.error ?? "GitHub PR Status did not merge the pull request.");
         live.current.refetchMerge(environmentId);
       },
+      dismissMerge: (url) => live.current.dismissMerge(url),
       notify: (tone, title, description) => {
         toast[tone](title, description === undefined ? undefined : { description });
       },

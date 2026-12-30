@@ -14,6 +14,7 @@ import { defineRpcContract, type BbPluginApi } from "@get-bb/plugin-sdk";
 import { z } from "zod";
 import {
   CLOUD_HOSTS_CHANNEL,
+  DISMISSED_MERGES_CHANNEL,
   INBOX_AUTO_CHANNEL,
   PROJECT_ICON_CHANNEL,
   SIDEBAR_VIEW_CHANNEL,
@@ -71,6 +72,10 @@ const migrations = [
      id          INTEGER PRIMARY KEY CHECK (id = 1),
      json        TEXT NOT NULL,
      updated_at  INTEGER NOT NULL
+   )`,
+  `CREATE TABLE IF NOT EXISTS dismissed_merge (
+     url          TEXT PRIMARY KEY,
+     dismissed_at INTEGER NOT NULL
    )`,
   ...ANSWER_MIGRATIONS,
 ];
@@ -320,6 +325,15 @@ export const cursorSidebarRpcContract = defineRpcContract({
     // The Inbox's Merge: GitHub PR Status merges the environment's pull request.
     input: z.object({ environmentId: z.string().trim().min(1), method: z.enum(["merge", "squash", "rebase"]) }),
     output: z.object({ ok: z.boolean(), error: z.string().nullable() }),
+  },
+  dismissedMerges: {
+    // Pull request URLs the owner hid from the Inbox without merging or closing them.
+    input: z.object({}),
+    output: z.object({ urls: z.array(z.string()) }),
+  },
+  dismissMerge: {
+    input: z.object({ url: z.string().trim().min(1).max(1000) }),
+    output: z.object({ urls: z.array(z.string()) }),
   },
   findTasks: {
     // Find's task results: a task key, a slice code, epic letters or words.
@@ -861,6 +875,19 @@ export default function plugin(bb: BbPluginApi) {
         .callRpc({ pluginId: GITHUB_PR_STATUS_PLUGIN_ID, method: "refresh", input: { environmentId: input.environmentId }, outputSchema: z.unknown() })
         .catch(() => {});
       return { ok: true, error: null };
+    },
+    dismissedMerges() {
+      const rows = db.prepare(`SELECT url FROM dismissed_merge ORDER BY dismissed_at DESC LIMIT 500`).all() as Array<{ url: string }>;
+      return { urls: rows.map((row) => row.url) };
+    },
+    dismissMerge({ url }) {
+      db.prepare(
+        `INSERT INTO dismissed_merge (url, dismissed_at) VALUES (?, ?)
+         ON CONFLICT(url) DO UPDATE SET dismissed_at = excluded.dismissed_at`,
+      ).run(url, Date.now());
+      bb.realtime.publish(DISMISSED_MERGES_CHANNEL, {});
+      const rows = db.prepare(`SELECT url FROM dismissed_merge ORDER BY dismissed_at DESC LIMIT 500`).all() as Array<{ url: string }>;
+      return { urls: rows.map((row) => row.url) };
     },
     findTasks({ query }) {
       return taskSearch.find(query);

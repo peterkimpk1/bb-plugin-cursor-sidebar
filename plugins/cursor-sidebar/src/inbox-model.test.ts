@@ -120,6 +120,19 @@ test("nothing is offered to merge until GitHub says ready, and never what merges
   assert.deepEqual(mergeReady(threads, undefined), []);
 });
 
+test("a dismissed pull request URL is left out of the Inbox without hiding another pull request", () => {
+  const threads = [inEnvironment("a", "env-1", 1), inEnvironment("b", "env-2", 2)];
+  const found = mergeReady(
+    threads,
+    {
+      "env-1": pr({ number: 42, url: "https://github.com/acme/app/pull/42" }),
+      "env-2": pr({ number: 43, url: "https://github.com/acme/app/pull/43" }),
+    },
+    new Set(["https://github.com/acme/app/pull/42"]),
+  );
+  assert.deepEqual(found.map((entry) => entry.number), [43]);
+});
+
 test("Merge sits between Approve and Decide, and is counted", () => {
   const items = waitingItems([thread("asks", 1, { hasPendingInteraction: true })], [{ projectId: "proj", rows: [decision("NM-2"), decision("NM-1", { kind: "approval" })], undelivered: [] }], [ready()]);
   assert.deepEqual(items.map((item) => item.kind), ["reply", "approve", "merge", "decide"]);
@@ -247,6 +260,7 @@ test("a merge always stops at a confirm step that names the pull request and its
   const spec = dockFor(item);
   assert.equal(spec.primary?.label, "Merge #42");
   assert.deepEqual(spec.primary?.form, { kind: "merge", number: 42, base: "main" });
+  assert.deepEqual(spec.secondary.map((action) => action.id), ["dismiss-merge"]);
   assert.deepEqual(spec.quiet.map((action) => action.id), ["open-pr", "open-thread"]);
   assert.deepEqual(itemLine(item), {
     title: "Add the Inbox page", preview: "12 of 12 checks passed · Approved", reference: "#42", note: "Ready to merge", noteTone: "good", since: 5,

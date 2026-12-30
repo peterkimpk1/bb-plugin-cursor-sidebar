@@ -180,11 +180,11 @@ The item page shows the ask, the conversation of the run that is asking, and a d
 | Your answer did not reach its run | Send it again | Let it go, open the task |
 | An approval | Approve | Decline, already answered, open the thread, open the task |
 | A decision | Accept default, or Answer when it has none | Keep the default, already answered, open the thread, open the task |
-| A pull request ready to merge | Merge, then confirm the merge method | Open the pull request, open the thread |
+| A pull request ready to merge | Merge, then confirm the merge method | Dismiss, open the pull request, open the thread |
 
 An approval or a decision shows its whole request and the conversation of the thread on its `Asker:` line. With no asker recorded, or with an Opsdesk that does not send `request` and `askerThreadId`, it shows the task's summary alone. The page scrolls as one, like a chat: the conversation first, then what it needs from you, just above the dock. It opens there; scroll up for older messages.
 
-Already answered, Keep the default and Let it go act on one press and ask for nothing. Enter runs the main button. J and K, or the arrow keys, walk the queue. Esc returns to the list. After you act on an item, the page moves to the next one.
+Already answered, Keep the default, Let it go and Dismiss act on one press and ask for nothing. Enter runs the main button. J and K, or the arrow keys, walk the queue. Esc returns to the list. After you act on an item, the page moves to the next one.
 
 **Auto**, the switch beside the refresh button, takes the first answer for you. It is off until you turn it on, and turning it on also takes what already waits. It picks the first option of every question a run asks, and accepts the default of a decision that names one. The answer says it was picked automatically, so the run does not read it as your approval of anything. These still wait for you: approvals, commands and permissions a run asks for, merges, failed runs, decisions with no default or one that only says to wait for an answer, decisions to ship with a review's findings still open or to accept a serious one, and questions with no options or no room for that note. It runs on the server, so it works with BB closed: questions are answered as they arrive, decisions within a minute. An answer that fails is not sent again and stays in the list. When the task names no asking thread, there is nobody to tell, so the answer is not listed under Fix. A request with the same title is answered three times in a day; the next one waits for you, since a script is probably filing it again. A taste sign-off always waits, also when it is asked as a question or a decision, and so does every question of a run that has one open.
 
